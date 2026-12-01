@@ -1,0 +1,175 @@
+name: Build
+
+# Builds and tests on every push and pull request. A tag like v0.2.0 also publishes that version:
+# the NuGet packages, and the extension to the VS Marketplace and Open VSX.
+#
+# BitMagic comes from its NuGet packages here (there's no ../BitMagic checkout), at BitMagicPackageVersion
+# in Directory.Build.props.
+#
+# The unit tests' data is made before they build (tests/TestPrograms.targets). That needs Java, 64tass and
+# Prog8 (which downloads itself, the pinned release), and for the memory snapshots a ROM, the official
+# emulator's. 64tass is built from its source (SVN, a pinned revision): SourceForge doesn't let scripts
+# download its binaries.
+#
+# The DAP tests aren't run here: they need X16D built from BitMagic, so run ./daptests.sh locally before a release.
+#
+# Publishing uses trusted publishing (OIDC) everywhere, so the policies on nuget.org, the Marketplace and Open VSX
+# name this file. The only secret is NUGET_USER.
+
+on:
+  push:
+    branches: ["main"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  DOTNET_NOLOGO: true
+  # the official emulator's ROM and symbols, for the memory snapshots
+  X16_EMULATOR_VERSION: r48
+  # 64tass 1.60, the SVN revision of its release
+  TASS64_REVISION: 3243
+
+jobs:
+  build:
+    runs-on: windows-2022
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Build 64tass
+        shell: pwsh
+        run: |
+          $base = "https://svn.code.sf.net/p/tass64/code/!svn/bc/$env:TASS64_REVISION/trunk/"
+          $src = Join-Path $env:RUNNER_TEMP 'tass64-src'
+          New-Item -ItemType Directory -Force $src | Out-Null
+          $listing = (Invoke-WebRequest $base -UseBasicParsing).Content
+          $files = [regex]::Matches($listing, 'href="([^"/]+\.(c|h))"') | ForEach-Object { $_.Groups[1].Value }
+          foreach ($f in $files) { Invoke-WebRequest "$base$f" -OutFile (Join-Path $src $f) -UseBasicParsing }
+          Push-Location $src
+          cl /nologo /O2 /W1 /D_CRT_SECURE_NO_WARNINGS /Fe64tass.exe *.c
+          if ($LASTEXITCODE -ne 0) { throw "64tass didn't build" }
+          Pop-Location
+          & (Join-Path $src '64tass.exe') --version
+          "TASS64=$(Join-Path $src '64tass.exe')" >> $env:GITHUB_ENV
+          $src >> $env:GITHUB_PATH
+
+      # v0.2.0 -> 0.2.0; anything else gets a build number, so the artifacts are still usable
+      - name: Version
+        id: version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF#refs/tags/v}"; else v="0.0.${{ github.run_number }}"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "Version $v"
+
+      - name: Get the ROM
+        shell: bash
+        run: |
+          gh release download "$X16_EMULATOR_VERSION" -R X16Community/x16-emulator -p "x16emu_win64-$X16_EMULATOR_VERSION.zip" -D "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP/x16emu_win64-$X16_EMULATOR_VERSION.zip" -d "$RUNNER_TEMP/x16emu"
+          echo "X16_ROM_DIR=$RUNNER_TEMP/x16emu" >> "$GITHUB_ENV"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Unit tests
+        run: dotnet test tests/BitMagic.X16Prog8.Tests -c Release
+
+      - name: Pack
+        run: |
+          dotnet pack src/BitMagic.X16Prog8 -c Release -p:Version=${{ steps.version.outputs.version }}
+          dotnet pack src/BitMagic.X16Prog8.Debugger -c Release -p:Platform=x64 -p:Version=${{ steps.version.outputs.version }}
+
+      - name: Extension
+        working-directory: vscode
+        shell: bash
+        run: |
+          npm ci
+          npm run compile
+          npm test
+          npm version "${{ steps.version.outputs.version }}" --no-git-tag-version --allow-same-version
+          npx @vscode/vsce@4.1.1 package -o "bitmagic-x16prog8-${{ steps.version.outputs.version }}.vsix"
+        env:
+          CONFIGURATION: Release # which build of the debug mode vscode:prepublish copies in
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: nuget
+          path: artifacts/packages/*
+
+      - name: Upload extension
+        uses: actions/upload-artifact@v4
+        with:
+          name: vsix
+          path: vscode/*.vsix
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write # OIDC, for trusted publishing
+    steps:
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download packages
+        uses: actions/download-artifact@v4
+        with:
+          name: nuget
+          path: nuget
+
+      - name: Download extension
+        uses: actions/download-artifact@v4
+        with:
+          name: vsix
+          path: vsix
+
+      - name: NuGet login
+        uses: NuGet/login@v1
+        id: nuget-login
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      # the .snupkg symbols go up with their packages
+      - name: Push to NuGet
+        run: dotnet nuget push "nuget/*.nupkg" --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} -s https://api.nuget.org/v3/index.json --skip-duplicate
+
+      # each store goes on its own, so one failing doesn't hold back the others
+      - name: Publish to the VS Marketplace
+        if: ${{ !cancelled() }}
+        run: npx @vscode/vsce@4.1.1 publish --oidc --packagePath vsix/*.vsix
+
+      - name: Publish to Open VSX
+        if: ${{ !cancelled() }}
+        run: npx ovsx@1.4.0 publish --trusted-publishing --packagePath vsix/*.vsix

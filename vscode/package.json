@@ -1,0 +1,331 @@
+{
+    "name": "bitmagic-x16prog8",
+    "displayName": "BitMagic X16 Prog8",
+    "description": "Debug Prog8 programs on the Commander X16: breakpoints on Prog8 lines, stepping, the call stack, and variables with their real types. Built on the BitMagic X16 debugger.",
+    "version": "0.1.0",
+    "publisher": "yazwh0",
+    "icon": "icon.png",
+    "license": "GPL-3.0-or-later",
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/Yazwh0/BitMagic.X16Prog8"
+    },
+    "engines": {
+        "vscode": "^1.95.0"
+    },
+    "categories": [
+        "Debuggers"
+    ],
+    "keywords": [
+        "Commander X16",
+        "X16",
+        "Prog8",
+        "6502",
+        "retro"
+    ],
+    "extensionDependencies": [
+        "yazwh0.bitmagic"
+    ],
+    "main": "./out/extension.js",
+    "activationEvents": [
+        "onDebugResolve:prog8",
+        "onDebugDynamicConfigurations:prog8",
+        "onDebugInitialConfigurations",
+        "onLanguage:prog8"
+    ],
+    "contributes": {
+        "views": {
+            "debug": [
+                {
+                    "type": "webview",
+                    "id": "x16prog8.live",
+                    "name": "X16 Prog8 Live",
+                    "when": "x16prog8.debugging"
+                }
+            ]
+        },
+        "breakpoints": [
+            {
+                "language": "prog8"
+            }
+        ],
+        "commands": [
+            {
+                "command": "x16prog8.debugFile",
+                "title": "Debug Prog8 File on the X16",
+                "category": "X16 Prog8",
+                "icon": "$(debug-alt)"
+            },
+            {
+                "command": "x16prog8.runFile",
+                "title": "Run Prog8 File on the X16",
+                "category": "X16 Prog8",
+                "icon": "$(play)"
+            },
+            {
+                "command": "x16prog8.compileFile",
+                "title": "Compile Prog8 File",
+                "category": "X16 Prog8"
+            },
+            {
+                "command": "x16prog8.showScreen",
+                "title": "Show the X16 Screen",
+                "category": "X16 Prog8",
+                "icon": "$(device-desktop)"
+            },
+            {
+                "command": "x16prog8.createProject",
+                "title": "Create X16 Prog8 Project",
+                "category": "X16 Prog8"
+            }
+        ],
+        "viewsWelcome": [
+            {
+                "view": "explorer",
+                "contents": "You can create a new X16 Prog8 project, with a Prog8 program to try the debugger on.\n[Create X16 Prog8 Project](command:x16prog8.createProject)",
+                "when": "workspaceFolderCount == 0"
+            }
+        ],
+        "menus": {
+            "editor/title/run": [
+                {
+                    "command": "x16prog8.debugFile",
+                    "when": "resourceExtname == .p8 && config.bitMagicX16Prog8.showRunButtons",
+                    "group": "navigation@10"
+                },
+                {
+                    "command": "x16prog8.runFile",
+                    "when": "resourceExtname == .p8 && config.bitMagicX16Prog8.showRunButtons",
+                    "group": "navigation@11"
+                }
+            ],
+            "commandPalette": [
+                {
+                    "command": "x16prog8.debugFile",
+                    "when": "resourceExtname == .p8"
+                },
+                {
+                    "command": "x16prog8.runFile",
+                    "when": "resourceExtname == .p8"
+                },
+                {
+                    "command": "x16prog8.compileFile",
+                    "when": "resourceExtname == .p8"
+                }
+            ]
+        },
+        "configuration": {
+            "title": "BitMagic X16 Prog8",
+            "properties": {
+                "bitMagicX16Prog8.compilerPath": {
+                    "type": "string",
+                    "default": "",
+                    "description": "The Prog8 compiler: a prog8c-*-all.jar (run with Java), the folder it is in, or a prog8c launcher. If empty: PROG8C, then a downloaded copy, then prog8c on the PATH, or else the extension offers to download Prog8."
+                },
+                "bitMagicX16Prog8.javaPath": {
+                    "type": "string",
+                    "default": "",
+                    "description": "java (or a JDK folder) to run the Prog8 compiler with, Java 17 or later. If empty: JAVA_HOME, then the PATH, then the usual install folders."
+                },
+                "bitMagicX16Prog8.tass64Path": {
+                    "type": "string",
+                    "default": "",
+                    "description": "The 64tass assembler (or the folder it is in), 1.58 or later. If empty: TASS64, then the PATH."
+                },
+                "bitMagicX16Prog8.compilerArgs": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "default": [],
+                    "description": "Extra arguments for prog8c, eg [\"-srcdirs\", \"lib\"]. -target cx16, -dumpvars and -asmlist are always passed, and -noopt unless bitMagicX16Prog8.optimise is on."
+                },
+                "bitMagicX16Prog8.optimise": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Let Prog8 optimise. Off by default: optimised code inlines subroutines and loses lines, so it is harder to follow."
+                },
+                "bitMagicX16Prog8.stepIntoLibrary": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Step into the Prog8 library (txt, floats and so on) rather than running through it."
+                },
+                "bitMagicX16Prog8.showRunButtons": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Show Debug and Run on the X16 buttons in the editor title for Prog8 files."
+                },
+                "bitMagicX16Prog8.openScreen": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Open the X16 Screen tab, which shows the display and takes typing, when a program starts debugging."
+                },
+                "bitMagicX16Prog8.debugModePath": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Use this BitMagic.X16Prog8.Debugger.dll (or the folder it is in) instead of the one that comes with the extension. For developing the debugger."
+                }
+            }
+        },
+        "debuggers": [
+            {
+                "type": "prog8",
+                "label": "X16 Prog8",
+                "languages": [
+                    "prog8"
+                ],
+                "configurationAttributes": {
+                    "launch": {
+                        "required": [
+                            "program"
+                        ],
+                        "properties": {
+                            "program": {
+                                "type": "string",
+                                "description": "The Prog8 file to compile and debug, or a .prg the extension built before (with its .asm, .vice-mon-list and .p8vars next to it).",
+                                "default": "${file}"
+                            },
+                            "compile": {
+                                "type": "boolean",
+                                "default": true,
+                                "description": "Compile a .p8 program first. If false, the build already in outputFolder is used."
+                            },
+                            "compilerArgs": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "Extra arguments for prog8c, added to the bitMagicX16Prog8.compilerArgs setting."
+                            },
+                            "outputFolder": {
+                                "type": "string",
+                                "description": "Where the .prg and the rest go. A build folder next to the program if not given."
+                            },
+                            "project": {
+                                "type": "string",
+                                "description": "A BitMagic project.json to take everything else from: ROM, SD card, window and so on. Its debugMode is set from this configuration."
+                            },
+                            "stopOnEntry": {
+                                "type": "boolean",
+                                "default": false,
+                                "description": "Stop on main.start's first line."
+                            },
+                            "run": {
+                                "type": "boolean",
+                                "default": true,
+                                "description": "Load the program at BASIC's READY and RUN it. If false, it's debugged once something else runs it."
+                            },
+                            "onProgramEnd": {
+                                "type": "string",
+                                "enum": [
+                                    "ready",
+                                    "terminate"
+                                ],
+                                "enumDescriptions": [
+                                    "Carry on at BASIC's READY.",
+                                    "End the debug session."
+                                ],
+                                "default": "ready",
+                                "description": "What happens when the program ends."
+                            },
+                            "renderOnStop": {
+                                "type": "boolean",
+                                "default": true,
+                                "description": "Draw the whole screen when stopping, so output shows straight away rather than when the beam next gets to it."
+                            },
+                            "romFile": {
+                                "type": "string",
+                                "description": "The ROM to use, if not BitMagic's."
+                            },
+                            "sourceFolder": {
+                                "type": "string",
+                                "description": "Where to find sources the build's paths don't find (a program built elsewhere): by relative path, then by file name."
+                            },
+                            "optimise": {
+                                "type": "boolean",
+                                "description": "Let Prog8 optimise (the bitMagicX16Prog8.optimise setting if not given)."
+                            },
+                            "stepIntoLibrary": {
+                                "type": "boolean",
+                                "description": "Step into the Prog8 library rather than running through it (the bitMagicX16Prog8.stepIntoLibrary setting if not given)."
+                            },
+                            "breakpointDirectives": {
+                                "type": "boolean",
+                                "default": true,
+                                "description": "Stop at %breakpoint in the program."
+                            }
+                        }
+                    }
+                },
+                "initialConfigurations": [
+                    {
+                        "type": "prog8",
+                        "request": "launch",
+                        "name": "Debug Prog8 on the X16",
+                        "program": "${file}"
+                    }
+                ],
+                "configurationSnippets": [
+                    {
+                        "label": "X16 Prog8: Debug",
+                        "description": "Compile a Prog8 file and debug it on the Commander X16.",
+                        "body": {
+                            "type": "prog8",
+                            "request": "launch",
+                            "name": "Debug Prog8 on the X16",
+                            "program": "^\"\\${workspaceFolder}/${1:main.p8}\""
+                        }
+                    }
+                ]
+            }
+        ],
+        "problemMatchers": [
+            {
+                "name": "prog8",
+                "owner": "prog8",
+                "fileLocation": "autoDetect",
+                "pattern": {
+                    "regexp": "^(ERROR|WARN)\\s+file:///(.*):(\\d+):(\\d+):\\s*(.*)$",
+                    "severity": 1,
+                    "file": 2,
+                    "line": 3,
+                    "column": 4,
+                    "message": 5
+                }
+            }
+        ],
+        "languages": [
+            {
+                "id": "prog8",
+                "aliases": [
+                    "Prog8",
+                    "prog8"
+                ],
+                "extensions": [
+                    ".p8"
+                ],
+                "configuration": "./language-configuration.json"
+            }
+        ],
+        "grammars": [
+            {
+                "language": "prog8",
+                "scopeName": "source.prog8",
+                "path": "./syntaxes/prog8.tmLanguage.json"
+            }
+        ]
+    },
+    "scripts": {
+        "vscode:prepublish": "npm run compile && npm run debugmode",
+        "compile": "tsc -p ./",
+        "watch": "tsc -watch -p ./",
+        "debugmode": "node scripts/copy-debugmode.js",
+        "test": "node --test \"out/test/*.test.js\"",
+        "dev": "node scripts/dev-build.js"
+    },
+    "devDependencies": {
+        "@types/node": "^20.0.0",
+        "@types/vscode": "^1.95.0",
+        "typescript": "^5.6.0"
+    }
+}

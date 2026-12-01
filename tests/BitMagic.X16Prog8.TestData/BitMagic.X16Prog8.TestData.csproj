@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Makes the unit tests' data: compiles tests/programs with the pinned Prog8, then runs them on the
+    BitMagic emulator (headless) and saves memory snapshots at given lines. The unit test project runs
+    it before it builds, when anything is missing or out of date.
+
+    The emulator always comes from its NuGet package here, which carries the native core, so this
+    builds with plain dotnet whether or not there's a BitMagic checkout.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\BitMagic.X16Prog8\BitMagic.X16Prog8.csproj" />
+    <PackageReference Include="BitMagic.X16Emulator" Version="$(BitMagicPackageVersion)" />
+  </ItemGroup>
+
+</Project>

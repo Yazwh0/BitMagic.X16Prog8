@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>BitMagic.X16Prog8</RootNamespace>
+    <Description>Debug information for Prog8 programs on the Commander X16, read from the compiler's output (.asm, a 64tass listing, labels and the variables dump): lines, subroutines, the call stack, value decoding and a Prog8 expression evaluator.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="BitMagic.X16Prog8.Tests" />
+  </ItemGroup>
+
+</Project>

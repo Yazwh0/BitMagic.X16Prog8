@@ -1,0 +1,22 @@
+bin/
+obj/
+.vs/
+*.user
+Directory.Build.user.props
+TestResults/
+node_modules/
+vscode/out/
+*.vsix
+
+# made by tests/BitMagic.X16Prog8.TestData before the unit tests build
+tests/programs/out/
+tests/programs/snapshots/
+
+# the extension's build output, the debug mode copied into it, and Prog8's output in the samples
+vscode/debugmode/
+samples/**/build/
+artifacts/
+
+# written by BitMagic during a debug session
+bitmagic-debug-session.json
+tests/programs/phase0/

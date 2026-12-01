@@ -1,0 +1,33 @@
+<Project>
+
+  <!--
+    Imported by the test projects. The test programs are compiled, and memory snapshots taken on the
+    emulator, by the TestData tool rather than kept in git. It runs before the build when the sources or
+    the tool have changed since it last finished (out/.generated). It needs Java 17+ and 64tass, the
+    pinned Prog8 (PROG8C, or downloaded once), and for the snapshots a ROM (X16_ROM_DIR, or
+    X16RomDirectory from Directory.Build.props). The tests read them where they are, in tests/programs,
+    which they find from the TestPrograms assembly metadata.
+  -->
+
+  <PropertyGroup>
+    <TestProgramsDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', 'programs'))</TestProgramsDir>
+    <TestDataProject>$(MSBuildThisFileDirectory)BitMagic.X16Prog8.TestData\BitMagic.X16Prog8.TestData.csproj</TestDataProject>
+    <TestDataRom>$(X16_ROM_DIR)</TestDataRom>
+    <TestDataRom Condition="'$(TestDataRom)' == ''">$(X16RomDirectory)</TestDataRom>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="TestPrograms" Value="$(TestProgramsDir)" />
+    <!-- built first so GenerateTestPrograms can run it; nothing of it is referenced -->
+    <ProjectReference Include="$(TestDataProject)" ReferenceOutputAssembly="false" />
+    <TestDataInput Include="$(TestProgramsDir)*.p8;$(MSBuildThisFileDirectory)BitMagic.X16Prog8.TestData\*.cs;$(MSBuildThisFileDirectory)..\src\BitMagic.X16Prog8\Build\*.cs" />
+  </ItemGroup>
+
+  <Target Name="GenerateTestPrograms" BeforeTargets="AssignTargetPaths" Inputs="@(TestDataInput)" Outputs="$(TestProgramsDir)out\.generated">
+    <MSBuild Projects="$(TestDataProject)" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" PropertyName="TestDataTool" />
+    </MSBuild>
+    <Exec Command="dotnet &quot;$(TestDataTool)&quot; &quot;$(TestProgramsDir.TrimEnd('\'))&quot; --rom &quot;$(TestDataRom.TrimEnd('\'))&quot;" />
+  </Target>
+
+</Project>

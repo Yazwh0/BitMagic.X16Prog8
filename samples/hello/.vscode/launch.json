@@ -1,0 +1,11 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "prog8",
+            "request": "launch",
+            "name": "Debug main.p8 on the X16",
+            "program": "${workspaceFolder}/main.p8"
+        }
+    ]
+}

@@ -1,0 +1,89 @@
+{
+    "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+    "name": "Prog8",
+    "scopeName": "source.prog8",
+    "patterns": [
+        { "include": "#comments" },
+        { "include": "#asm" },
+        { "include": "#strings" },
+        { "include": "#directives" },
+        { "include": "#numbers" },
+        { "include": "#keywords" },
+        { "include": "#types" },
+        { "include": "#declarations" }
+    ],
+    "repository": {
+        "comments": {
+            "patterns": [
+                { "name": "comment.line.semicolon.prog8", "match": ";.*$" },
+                { "name": "comment.block.prog8", "begin": "/\\*", "end": "\\*/" }
+            ]
+        },
+        "asm": {
+            "name": "meta.embedded.block.asm.prog8",
+            "begin": "(%(?:asm|ir))\\s*(\\{\\{)",
+            "beginCaptures": { "1": { "name": "keyword.control.directive.prog8" }, "2": { "name": "punctuation.section.embedded.begin.prog8" } },
+            "end": "\\}\\}",
+            "endCaptures": { "0": { "name": "punctuation.section.embedded.end.prog8" } },
+            "patterns": [
+                { "name": "comment.line.semicolon.asm.prog8", "match": ";.*$" },
+                { "name": "keyword.other.mnemonic.prog8", "match": "(?i)\\b(adc|and|asl|bbr[0-7]|bbs[0-7]|bcc|bcs|beq|bit|bmi|bne|bpl|bra|brk|bvc|bvs|clc|cld|cli|clv|cmp|cpx|cpy|dec|dex|dey|eor|inc|inx|iny|jmp|jsr|lda|ldx|ldy|lsr|nop|ora|pha|php|phx|phy|pla|plp|plx|ply|rmb[0-7]|rol|ror|rti|rts|sbc|sec|sed|sei|smb[0-7]|sta|stp|stx|sty|stz|tax|tay|trb|tsb|tsx|txa|txs|tya|wai)\\b" },
+                { "name": "constant.numeric.prog8", "match": "(\\$[0-9a-fA-F]+|%[01]+|\\b\\d+\\b)" }
+            ]
+        },
+        "strings": {
+            "patterns": [
+                {
+                    "name": "string.quoted.double.prog8",
+                    "begin": "(?:\\b(?:iso|petscii|sc|iso5|iso16|cp437|kata|atascii|c64os)\\s*:)?\"",
+                    "end": "\"",
+                    "patterns": [{ "name": "constant.character.escape.prog8", "match": "\\\\." }]
+                },
+                {
+                    "name": "string.quoted.single.prog8",
+                    "match": "(?:\\b(?:iso|petscii|sc)\\s*:)?'(?:\\\\.|[^'])'"
+                }
+            ]
+        },
+        "directives": {
+            "name": "keyword.control.directive.prog8",
+            "match": "%[a-z_]+!?"
+        },
+        "numbers": {
+            "patterns": [
+                { "name": "constant.numeric.hex.prog8", "match": "\\$[0-9a-fA-F_]+" },
+                { "name": "constant.numeric.binary.prog8", "match": "(?<![\\w)\\]])%[01_]+" },
+                { "name": "constant.numeric.float.prog8", "match": "\\b\\d+\\.\\d+(?:[eE][+-]?\\d+)?\\b" },
+                { "name": "constant.numeric.decimal.prog8", "match": "\\b\\d+\\b" },
+                { "name": "constant.language.prog8", "match": "\\b(true|false)\\b" }
+            ]
+        },
+        "keywords": {
+            "patterns": [
+                { "name": "keyword.control.prog8", "match": "\\b(if|else|for|in|to|downto|step|while|do|until|repeat|unroll|when|return|break|continue|goto|defer|if_cs|if_cc|if_eq|if_z|if_ne|if_nz|if_pl|if_pos|if_mi|if_neg|if_vs|if_vc)\\b" },
+                { "name": "keyword.operator.word.prog8", "match": "\\b(and|or|xor|not|as)\\b" },
+                { "name": "storage.modifier.prog8", "match": "\\b(const|inline|clobbers|alias)\\b|@\\w+" }
+            ]
+        },
+        "types": {
+            "name": "storage.type.prog8",
+            "match": "(\\^\\^)?\\b(ubyte|byte|uword|word|long|float|bool|str|void)\\b"
+        },
+        "declarations": {
+            "patterns": [
+                {
+                    "match": "\\b(sub|asmsub|extsub|romsub)\\s+([A-Za-z_]\\w*)",
+                    "captures": { "1": { "name": "storage.type.function.prog8" }, "2": { "name": "entity.name.function.prog8" } }
+                },
+                {
+                    "match": "\\b(struct)\\s+([A-Za-z_]\\w*)",
+                    "captures": { "1": { "name": "storage.type.struct.prog8" }, "2": { "name": "entity.name.type.prog8" } }
+                },
+                {
+                    "match": "^\\s*([A-Za-z_]\\w*)\\s*(?:\\$[0-9a-fA-F]+\\s*)?\\{",
+                    "captures": { "1": { "name": "entity.name.namespace.prog8" } }
+                }
+            ]
+        }
+    }
+}
