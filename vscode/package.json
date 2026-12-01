@@ -31,7 +31,8 @@
         "onDebugResolve:prog8",
         "onDebugDynamicConfigurations:prog8",
         "onDebugInitialConfigurations",
-        "onLanguage:prog8"
+        "onLanguage:prog8",
+        "workspaceContains:**/*.p8"
     ],
     "contributes": {
         "views": {
@@ -76,6 +77,11 @@
             {
                 "command": "x16prog8.createProject",
                 "title": "Create X16 Prog8 Project",
+                "category": "X16 Prog8"
+            },
+            {
+                "command": "x16prog8.checkTools",
+                "title": "Check Tools (Java, 64tass, Prog8)",
                 "category": "X16 Prog8"
             }
         ],

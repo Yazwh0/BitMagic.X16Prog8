@@ -1,0 +1,116 @@
+import { test } from 'node:test';
+import * as assert from 'node:assert/strict';
+import * as path from 'path';
+import { Platform, ToolSettings, checkTools, jarVersion, parseJavaVersion } from '../tools';
+
+/** A machine with just these files, and these Java versions. */
+function fakeMachine(files: string[], javaVersions: Record<string, string> = {}, env: Record<string, string> = {}): Platform {
+    const all = new Set(files.map(f => path.normalize(f)));
+    const folders = new Set<string>();
+    for (const f of all)
+        for (let d = path.dirname(f); d !== path.dirname(d); d = path.dirname(d))
+            folders.add(d);
+    return {
+        env: { PATH: '', ...env },
+        isWindows: true,
+        exists: f => all.has(path.normalize(f)) || folders.has(path.normalize(f)),
+        isDirectory: f => folders.has(path.normalize(f)),
+        readDirectory: f => [...new Set([...all, ...folders].filter(x => path.dirname(x) === path.normalize(f)).map(x => path.basename(x)))],
+        javaVersionText: async java => javaVersions[path.normalize(java)],
+    };
+}
+
+const noSettings: ToolSettings = { compilerPath: '', javaPath: '', tass64Path: '', downloadedJar: 'C:/ext/prog8/12.3.5/prog8c-12.3.5-all.jar' };
+const java21 = 'openjdk version "21.0.13" 2026-11-17 LTS';
+const java8 = 'java version "1.8.0_391"';
+
+test('Java versions are read from java -version', () => {
+    assert.equal(parseJavaVersion(java21), 21);
+    assert.equal(parseJavaVersion(java8), 8);
+    assert.equal(parseJavaVersion('openjdk version "17" 2021-09-14'), 17);
+    assert.equal(parseJavaVersion('nonsense'), undefined);
+});
+
+test('compiler versions come from the jar name', () => {
+    assert.deepEqual(jarVersion('C:/x/prog8c-12.3.5-all.jar'), [12, 3, 5]);
+    assert.deepEqual(jarVersion('prog8compiler-10.2.1-all.jar'), [10, 2, 1]);
+    assert.equal(jarVersion('prog8c.cmd'), undefined);
+});
+
+test('everything found: no problems', async () => {
+    const machine = fakeMachine(
+        ['C:/jdk/bin/java.exe', 'C:/tools/64tass.exe', 'C:/Users/me/AppData/Local/BitMagic/Prog8/12.3.5/prog8c-12.3.5-all.jar'],
+        { [path.normalize('C:/jdk/bin/java.exe')]: java21 },
+        { PATH: 'C:/jdk/bin;C:/tools', LOCALAPPDATA: 'C:/Users/me/AppData/Local' });
+
+    const check = await checkTools(noSettings, machine);
+    assert.deepEqual(check.problems, []);
+    assert.equal(check.javaVersion, 21);
+    assert.equal(path.normalize(check.tass64!), path.normalize('C:/tools/64tass.exe'));
+    assert.equal(path.basename(check.prog8c!), 'prog8c-12.3.5-all.jar');
+});
+
+test('each missing tool is a problem, and nothing is guessed', async () => {
+    const check = await checkTools(noSettings, fakeMachine([]));
+    assert.deepEqual(check.problems.map(p => p.tool), ['prog8c', 'java', 'tass64']);
+    assert.ok(check.problems.every(p => !p.warning));
+});
+
+test('64tass missing on its own says so', async () => {
+    const machine = fakeMachine(['C:/jdk/bin/java.exe', 'C:/p8/prog8c-12.3.5-all.jar'], { [path.normalize('C:/jdk/bin/java.exe')]: java21 }, { PATH: 'C:/jdk/bin;C:/p8' });
+    const check = await checkTools(noSettings, machine);
+    assert.deepEqual(check.problems.map(p => p.tool), ['tass64']);
+    assert.match(check.problems[0].message, /64tass/);
+});
+
+test('a Java that is too old is passed over for a newer one, or reported', async () => {
+    const files = ['C:/old/bin/java.exe', 'C:/Program Files/Eclipse Adoptium/jdk-21/bin/java.exe', 'C:/t/64tass.exe', 'C:/p8/prog8c-12.3.5-all.jar'];
+    const versions = { [path.normalize('C:/old/bin/java.exe')]: java8, [path.normalize('C:/Program Files/Eclipse Adoptium/jdk-21/bin/java.exe')]: java21 };
+    const env = { PATH: 'C:/old/bin;C:/t;C:/p8', ProgramFiles: 'C:/Program Files' };
+
+    const check = await checkTools(noSettings, fakeMachine(files, versions, env));
+    assert.deepEqual(check.problems, []);
+    assert.equal(check.javaVersion, 21);
+
+    const onlyOld = await checkTools(noSettings, fakeMachine(files.filter(f => !f.includes('jdk-21')), versions, env));
+    assert.deepEqual(onlyOld.problems.map(p => p.tool), ['java']);
+    assert.match(onlyOld.problems[0].message, /Java 8/);
+});
+
+test('JDKs in other vendors\' folders are found', async () => {
+    const java = 'C:/Program Files/Amazon Corretto/jdk21.0.5_11/bin/java.exe';
+    const check = await checkTools(noSettings, fakeMachine([java, 'C:/t/64tass.exe', 'C:/p8/prog8c-12.3.5-all.jar'],
+        { [path.normalize(java)]: java21 }, { PATH: 'C:/t;C:/p8', ProgramFiles: 'C:/Program Files' }));
+    assert.deepEqual(check.problems, []);
+    assert.equal(path.normalize(check.java!), path.normalize(java));
+});
+
+test('a compiler jar in a PATH folder is found, the newest first', async () => {
+    const machine = fakeMachine(['C:/p8/prog8c-12.3.5-all.jar', 'C:/p8/prog8c-12.2.0-all.jar', 'C:/jdk/bin/java.exe', 'C:/t/64tass.exe'],
+        { [path.normalize('C:/jdk/bin/java.exe')]: java21 }, { PATH: 'C:/p8;C:/jdk/bin;C:/t' });
+    const check = await checkTools(noSettings, machine);
+    assert.equal(path.basename(check.prog8c!), 'prog8c-12.3.5-all.jar');
+});
+
+test('an old compiler is a warning, not a stop', async () => {
+    const machine = fakeMachine(['C:/p8/prog8compiler-10.2.1-all.jar', 'C:/jdk/bin/java.exe', 'C:/t/64tass.exe'],
+        { [path.normalize('C:/jdk/bin/java.exe')]: java21 }, { PATH: 'C:/p8;C:/jdk/bin;C:/t' });
+    const check = await checkTools(noSettings, machine);
+    assert.equal(check.problems.length, 1);
+    assert.equal(check.problems[0].warning, true);
+    assert.match(check.problems[0].message, /10\.2\.1/);
+});
+
+test('a launcher needs no Java of ours', async () => {
+    const check = await checkTools(noSettings, fakeMachine(['C:/p8/prog8c.cmd', 'C:/t/64tass.exe'], {}, { PATH: 'C:/p8;C:/t' }));
+    assert.deepEqual(check.problems, []);
+    assert.equal(check.java, undefined);
+});
+
+test('settings that point nowhere are reported, not looked past', async () => {
+    const machine = fakeMachine(['C:/jdk/bin/java.exe', 'C:/t/64tass.exe', 'C:/p8/prog8c-12.3.5-all.jar'],
+        { [path.normalize('C:/jdk/bin/java.exe')]: java21 }, { PATH: 'C:/jdk/bin;C:/t;C:/p8' });
+    const check = await checkTools({ ...noSettings, tass64Path: 'C:/nowhere/64tass.exe', javaPath: 'C:/nojdk' }, machine);
+    assert.deepEqual(check.problems.map(p => p.tool), ['java', 'tass64']);
+    assert.match(check.problems[1].message, /bitMagicX16Prog8\.tass64Path/);
+});

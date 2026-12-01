@@ -14,7 +14,7 @@ Debug [Prog8](https://github.com/irmen/prog8) programs for the Commander X16 in 
 
 ## Getting started
 
-You need Java 17 or later and the [64tass](https://sourceforge.net/projects/tass64/) assembler (1.58 or later), as Prog8 itself does. The extension finds them on the PATH, or set `bitMagicX16Prog8.javaPath` and `bitMagicX16Prog8.tass64Path`. If the Prog8 compiler isn't there, it offers to download Prog8 12.3.5.
+You need Java 17 or later and the [64tass](https://sourceforge.net/projects/tass64/) assembler (1.58 or later), as Prog8 itself does. The extension finds them on the PATH (and Java in the usual install folders), or set `bitMagicX16Prog8.javaPath` and `bitMagicX16Prog8.tass64Path`. When a folder with `.p8` files opens, it tells you straight away if anything is missing or too old. If the Prog8 compiler isn't there, it offers to download Prog8 12.3.5; it never downloads Java or 64tass.
 
 Open a folder with a `.p8` file and press F5, or use **Debug Prog8 File on the X16** from the editor's run button. Or run **X16 Prog8: Create X16 Prog8 Project** for a program to try it on; with no folder open, the Explorer has a button for it too.
 
@@ -54,6 +54,7 @@ The extension compiles with `-target cx16 -noopt` (plus `-dumpvars` and `-asmlis
 | Run Prog8 File on the X16 | The same, without debugging. |
 | Compile Prog8 File | Just compile, with the messages in the Problems view. |
 | Show the X16 Screen | Open the X16 Screen tab. |
+| Check Tools (Java, 64tass, Prog8) | Say what was found and what's missing. The same check runs when a folder with `.p8` files opens. |
 | Create X16 Prog8 Project | Write a `main.p8` and `launch.json` into a folder, to try it on. Also in the Explorer when no folder is open. |
 
 | Setting | |

@@ -6,7 +6,7 @@ description: The launch.json settings for debugging Prog8 programs, the extensio
 ---
 # Prog8 Settings
 
-Pressing `F5` on a Prog8 file needs no setup once Java and 64tass are installed. This page is for when you want more control: a `launch.json` entry, the extension's settings, or where it finds its tools.
+Pressing `F5` on a Prog8 file needs no setup once Java and 64tass are installed. When you open a folder with `.p8` files, the extension checks for them (and for the Prog8 compiler) and tells you what's missing, with a button to fix it; *X16 Prog8: Check Tools* runs the same check whenever you like. This page is for when you want more control: a `launch.json` entry, the extension's settings, or where it finds its tools.
 
 ## launch.json
 
@@ -53,8 +53,8 @@ The extension always passes `-target cx16`, `-dumpvars` and `-asmlist` to `prog8
 
 | Name | Type | Optional | Description |
 | ---- | ---- | -------- | ----------- |
-| `bitMagicX16Prog8.compilerPath` | string | Yes | A `prog8c-*-all.jar`, the folder it's in, or a `prog8c` launcher. If empty: `PROG8C`, a copy the extension downloaded, `prog8c` on the `PATH`, or else the extension offers to download Prog8 12.3.5. |
-| `bitMagicX16Prog8.javaPath` | string | Yes | `java`, or a JDK folder, Java 17 or later. If empty: `JAVA_HOME`, the `PATH`, then the usual install folders. |
+| `bitMagicX16Prog8.compilerPath` | string | Yes | A `prog8c-*-all.jar`, the folder it's in, or a `prog8c` launcher. If empty: `PROG8C`, a copy the extension downloaded, a `prog8c` launcher or `prog8c-*-all.jar` in a `PATH` folder, or else the extension offers to download Prog8 12.3.5. |
+| `bitMagicX16Prog8.javaPath` | string | Yes | `java`, or a JDK folder, Java 17 or later. If empty: `JAVA_HOME`, the `PATH`, then the usual install folders (Adoptium, Oracle, Microsoft, Zulu, Corretto, Liberica, Semeru), using the first that's new enough. |
 | `bitMagicX16Prog8.tass64Path` | string | Yes | `64tass`, or the folder it's in, 1.58 or later. If empty: `TASS64`, then the `PATH`. |
 | `bitMagicX16Prog8.compilerArgs` | string[] | Yes | `prog8c` arguments for every build, eg `["-srcdirs", "lib"]`. |
 | `bitMagicX16Prog8.optimise` | bool | Yes | Let Prog8 optimise. `false` by default. |

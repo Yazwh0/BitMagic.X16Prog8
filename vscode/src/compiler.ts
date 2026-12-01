@@ -1,17 +1,14 @@
-// Finds the tools (Java, the Prog8 compiler and 64tass), compiles with them, keeps the variables dump the
-// debugger needs, and puts the compiler's messages in the Problems view.
+// Compiles with the tools tools.ts finds, keeps the variables dump the debugger needs, and puts the compiler's
+// messages in the Problems view. Also says when a tool is missing: when a Prog8 workspace opens, on the
+// Check Tools command, and when building.
 import * as vscode from 'vscode';
 import * as cp from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as https from 'https';
-import * as os from 'os';
 import * as path from 'path';
 import { CompilerMessage, compilerArguments, compilerCommand, compilerMessages, parseCompilerOutput, varsFile } from './launch';
-
-/** The Prog8 release the extension downloads when there isn't one (and that the debugger is tested with). */
-export const prog8Version = '12.3.5';
-const jarName = `prog8c-${prog8Version}-all.jar`;
+import { ToolCheck, ToolProblem, ToolSettings, checkTools, jarName, prog8Version } from './tools';
 
 export interface Tools {
     prog8c: string;
@@ -24,14 +21,22 @@ export interface CompileResult {
     tools: Tools;
 }
 
+const quietKey = 'x16prog8.toolCheckQuiet';
+
 export class Compiler implements vscode.Disposable {
     private readonly diagnostics = vscode.languages.createDiagnosticCollection('prog8');
 
     constructor(private readonly context: vscode.ExtensionContext, private readonly output: vscode.OutputChannel) {
     }
 
-    private get settings() {
-        return vscode.workspace.getConfiguration('bitMagicX16Prog8');
+    private toolSettings(): ToolSettings {
+        const settings = vscode.workspace.getConfiguration('bitMagicX16Prog8');
+        return {
+            compilerPath: settings.get<string>('compilerPath', ''),
+            javaPath: settings.get<string>('javaPath', ''),
+            tass64Path: settings.get<string>('tass64Path', ''),
+            downloadedJar: this.downloadedJar(),
+        };
     }
 
     /**
@@ -122,63 +127,95 @@ export class Compiler implements vscode.Disposable {
         return folder;
     }
 
-    /** Java, prog8c and 64tass, offering to download prog8c and saying where to get the others. */
-    async findTools(): Promise<Tools | undefined> {
-        const prog8c = await this.findProg8c();
-        if (!prog8c)
-            return undefined;
+    // ---- the tools
 
-        let java: string | undefined;
-        if (/\.jar$/i.test(prog8c)) {
-            java = await this.findJava();
-            if (!java)
+    /** The tools for a build, or undefined having said what's missing (and offered to download Prog8). */
+    async findTools(): Promise<Tools | undefined> {
+        let check = await checkTools(this.toolSettings());
+        this.log(check);
+
+        // the one thing that can be fetched: offer it, then look again
+        if (check.problems.some(p => p.tool === 'prog8c' && !p.warning) && !this.toolSettings().compilerPath.trim()) {
+            if (!await this.offerDownload())
                 return undefined;
+            check = await checkTools(this.toolSettings());
         }
 
-        const tass64 = await this.findTass64();
-        if (!tass64)
+        const blocking = check.problems.filter(p => !p.warning);
+        if (blocking.length > 0) {
+            this.showProblem(blocking[0], vscode.window.showErrorMessage, []);
             return undefined;
-
-        return { prog8c, java, tass64 };
+        }
+        if (!check.prog8c || !check.tass64)
+            return undefined;
+        return { prog8c: check.prog8c, java: check.java, tass64: check.tass64 };
     }
 
-    private async findProg8c(): Promise<string | undefined> {
-        const setting = this.settings.get<string>('compilerPath', '').trim();
-        if (setting) {
-            const file = fs.existsSync(setting) && fs.statSync(setting).isDirectory()
-                ? fs.readdirSync(setting).filter(f => /^prog8c.*\.jar$/i.test(f)).sort().reverse().map(f => path.join(setting, f))[0]
-                : setting;
-            if (file && fs.existsSync(file))
-                return file;
-            vscode.window.showErrorMessage(`The Prog8 compiler isn't at '${setting}' (bitMagicX16Prog8.compilerPath).`);
-            return undefined;
+    /** When a Prog8 workspace opens: warn about anything missing, unless told not to. */
+    async checkOnStartup(): Promise<void> {
+        if (this.context.globalState.get<boolean>(quietKey))
+            return;
+        const check = await checkTools(this.toolSettings());
+        this.log(check);
+        for (const problem of check.problems)
+            this.showProblem(problem, vscode.window.showWarningMessage, ['Don\'t Show Again']);
+    }
+
+    /** The Check Tools command: what was found, and what's wrong. */
+    async checkCommand(): Promise<void> {
+        await this.context.globalState.update(quietKey, false);
+        const check = await checkTools(this.toolSettings());
+        this.log(check);
+        this.output.show(true);
+        if (check.problems.length === 0) {
+            vscode.window.showInformationMessage(`X16 Prog8: everything's there. Prog8 ${path.basename(check.prog8c ?? '')}${check.javaVersion ? `, Java ${check.javaVersion}` : ''}, 64tass.`);
+            return;
         }
+        for (const problem of check.problems)
+            this.showProblem(problem, problem.warning ? vscode.window.showWarningMessage : vscode.window.showErrorMessage, []);
+    }
 
-        const fromEnvironment = process.env.PROG8C;
-        if (fromEnvironment && fs.existsSync(fromEnvironment))
-            return fromEnvironment;
+    private log(check: ToolCheck) {
+        this.output.appendLine(`Tools: Prog8 ${check.prog8c ?? 'not found'}; Java ${check.java ? `${check.javaVersion} ${check.java}` : check.prog8c && !/\.jar$/i.test(check.prog8c) ? '(the launcher\'s own)' : 'not found'}; 64tass ${check.tass64 ?? 'not found'}`);
+        for (const p of check.problems)
+            this.output.appendLine(`  ${p.warning ? 'warning' : 'missing'}: ${p.message}`);
+    }
 
-        // the same cache the debugger's own tests use, then the extension's
-        const caches = [
-            path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), '.local', 'share'), 'BitMagic', 'Prog8', prog8Version, jarName),
-            this.downloadedJar(),
-        ];
-        const cached = caches.find(f => fs.existsSync(f));
-        if (cached)
-            return cached;
+    /** A problem as a message, with buttons to fix it. */
+    private async showProblem(problem: ToolProblem, show: (message: string, ...items: string[]) => Thenable<string | undefined>, more: string[]) {
+        const fixes: Record<string, [string, () => void][]> = {
+            prog8c: [
+                ['Set Path', () => vscode.commands.executeCommand('workbench.action.openSettings', 'bitMagicX16Prog8.compilerPath')],
+                ['Download', async () => { await this.offerDownload(false); }],
+            ],
+            java: [
+                ['Get Java', () => vscode.env.openExternal(vscode.Uri.parse('https://adoptium.net/'))],
+                ['Set Path', () => vscode.commands.executeCommand('workbench.action.openSettings', 'bitMagicX16Prog8.javaPath')],
+            ],
+            tass64: [
+                ['Get 64tass', () => vscode.env.openExternal(vscode.Uri.parse('https://sourceforge.net/projects/tass64/files/binaries/'))],
+                ['Set Path', () => vscode.commands.executeCommand('workbench.action.openSettings', 'bitMagicX16Prog8.tass64Path')],
+            ],
+        };
+        const actions = problem.warning ? [] : fixes[problem.tool];
+        const choice = await show(`X16 Prog8: ${problem.message}`, ...actions.map(a => a[0]), ...more);
+        if (choice === 'Don\'t Show Again')
+            await this.context.globalState.update(quietKey, true);
+        else
+            actions.find(a => a[0] === choice)?.[1]();
+    }
 
-        const onPath = await which(process.platform === 'win32' ? 'prog8c.cmd' : 'prog8c') ?? await which('prog8c');
-        if (onPath)
-            return onPath;
-
-        const choice = await vscode.window.showInformationMessage(
-            `The Prog8 compiler isn't installed. Download Prog8 ${prog8Version} from its GitHub releases? (It needs Java 17 or later.)`, 'Download', 'Set Path');
-        if (choice === 'Set Path') {
-            vscode.commands.executeCommand('workbench.action.openSettings', 'bitMagicX16Prog8.compilerPath');
-            return undefined;
+    /** Offers to download the pinned Prog8 (asking first unless the user already chose to). True if there's one now. */
+    private async offerDownload(ask = true): Promise<boolean> {
+        if (ask) {
+            const choice = await vscode.window.showInformationMessage(
+                `The Prog8 compiler isn't installed (or isn't on the PATH). Download Prog8 ${prog8Version} from its GitHub releases? It needs Java 17 or later.`,
+                'Set Path', 'Download');
+            if (choice === 'Set Path')
+                vscode.commands.executeCommand('workbench.action.openSettings', 'bitMagicX16Prog8.compilerPath');
+            if (choice !== 'Download')
+                return false;
         }
-        if (choice !== 'Download')
-            return undefined;
 
         try {
             await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Downloading Prog8 ${prog8Version}` }, async () => {
@@ -188,10 +225,10 @@ export class Compiler implements vscode.Disposable {
                 fs.renameSync(jar + '.download', jar);
                 this.output.appendLine(`Downloaded Prog8 ${prog8Version} to ${jar}`);
             });
-            return this.downloadedJar();
+            return true;
         } catch (e: any) {
             vscode.window.showErrorMessage(`Couldn't download Prog8: ${e.message ?? e}`);
-            return undefined;
+            return false;
         }
     }
 
@@ -199,75 +236,9 @@ export class Compiler implements vscode.Disposable {
         return path.join(this.context.globalStorageUri.fsPath, 'prog8', prog8Version, jarName);
     }
 
-    private async findJava(): Promise<string | undefined> {
-        const exe = process.platform === 'win32' ? 'java.exe' : 'java';
-        const setting = this.settings.get<string>('javaPath', '').trim();
-        const candidates: (string | undefined)[] = [];
-        if (setting)
-            candidates.push(fs.existsSync(setting) && fs.statSync(setting).isDirectory() ? path.join(setting, 'bin', exe) : setting);
-        if (process.env.JAVA_HOME)
-            candidates.push(path.join(process.env.JAVA_HOME, 'bin', exe));
-        candidates.push(await which(exe));
-        if (process.platform === 'win32')
-            candidates.push(...windowsJdks(exe));
-
-        const found = candidates.find(c => c && fs.existsSync(c));
-        if (found)
-            return found;
-
-        const choice = await vscode.window.showErrorMessage(
-            setting ? `Java isn't at '${setting}' (bitMagicX16Prog8.javaPath).` : 'Prog8 needs Java 17 or later, which isn\'t installed (or isn\'t on the PATH).',
-            'Get Java', 'Set Path');
-        if (choice === 'Get Java')
-            vscode.env.openExternal(vscode.Uri.parse('https://adoptium.net/'));
-        else if (choice === 'Set Path')
-            vscode.commands.executeCommand('workbench.action.openSettings', 'bitMagicX16Prog8.javaPath');
-        return undefined;
-    }
-
-    private async findTass64(): Promise<string | undefined> {
-        const exe = process.platform === 'win32' ? '64tass.exe' : '64tass';
-        const setting = this.settings.get<string>('tass64Path', '').trim();
-        const candidates: (string | undefined)[] = [];
-        if (setting)
-            candidates.push(fs.existsSync(setting) && fs.statSync(setting).isDirectory() ? path.join(setting, exe) : setting);
-        if (process.env.TASS64)
-            candidates.push(process.env.TASS64);
-        candidates.push(await which(exe));
-        if (process.env.LOCALAPPDATA)
-            candidates.push(path.join(process.env.LOCALAPPDATA, 'Programs', '64tass', exe));
-
-        const found = candidates.find(c => c && fs.existsSync(c));
-        if (found)
-            return found;
-
-        const choice = await vscode.window.showErrorMessage(
-            setting ? `64tass isn't at '${setting}' (bitMagicX16Prog8.tass64Path).` : 'Prog8 needs the 64tass assembler (1.58 or later), which isn\'t installed (or isn\'t on the PATH).',
-            'Get 64tass', 'Set Path');
-        if (choice === 'Get 64tass')
-            vscode.env.openExternal(vscode.Uri.parse('https://sourceforge.net/projects/tass64/files/binaries/'));
-        else if (choice === 'Set Path')
-            vscode.commands.executeCommand('workbench.action.openSettings', 'bitMagicX16Prog8.tass64Path');
-        return undefined;
-    }
-
     dispose() {
         this.diagnostics.dispose();
     }
-}
-
-/** JDKs in the usual Windows folders, newest first. */
-function windowsJdks(exe: string): string[] {
-    const programFiles = process.env.ProgramFiles ?? 'C:\\Program Files';
-    const found: string[] = [];
-    for (const vendor of ['Eclipse Adoptium', 'Java', 'Microsoft', 'Zulu']) {
-        const folder = path.join(programFiles, vendor);
-        if (!fs.existsSync(folder))
-            continue;
-        for (const jdk of fs.readdirSync(folder).sort().reverse())
-            found.push(path.join(folder, jdk, 'bin', exe));
-    }
-    return found;
 }
 
 interface RunResult { code: number | null; stdout: string; stderr: string; error?: string; }
@@ -283,15 +254,6 @@ function run(exe: string, args: string[], cwd: string, tass64?: string): Promise
         cp.execFile(exe, args, { cwd, env, windowsHide: true, maxBuffer: 64 * 1024 * 1024, shell: /\.(cmd|bat)$/i.test(exe) }, (error, stdout, stderr) => {
             const code = error ? (typeof (error as any).code === 'number' ? (error as any).code : null) : 0;
             resolve({ code, stdout: stdout ?? '', stderr: stderr ?? '', error: code === null && error ? error.message : undefined });
-        });
-    });
-}
-
-function which(name: string): Promise<string | undefined> {
-    return new Promise(resolve => {
-        cp.execFile(process.platform === 'win32' ? 'where' : 'which', [name], { windowsHide: true }, (error, stdout) => {
-            const first = error ? undefined : stdout.split(/\r?\n/).find(l => l.trim());
-            resolve(first?.trim());
         });
     });
 }

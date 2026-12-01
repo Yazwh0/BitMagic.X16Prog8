@@ -35,7 +35,12 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.commands.registerCommand('x16prog8.compileFile', (uri?: vscode.Uri) => compileFile(uri)),
         vscode.commands.registerCommand('x16prog8.showScreen', () => screen.show()),
         vscode.commands.registerCommand('x16prog8.createProject', createProject),
+        vscode.commands.registerCommand('x16prog8.checkTools', () => compiler.checkCommand()),
     );
+
+    // say now if a tool a build needs is missing, rather than at the first F5; only in a Prog8 workspace
+    // (it's activated by one, or by a .p8 file being opened)
+    compiler.checkOnStartup().catch(e => output.appendLine(`Couldn't check the tools: ${e}`));
 }
 
 export function deactivate() {
