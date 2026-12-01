@@ -176,3 +176,27 @@ test('the tested version gets no note', async () => {
         { [path.normalize('C:/jdk/bin/java.exe')]: java21 }, { PATH: 'C:/jdk/bin;C:/t;C:/p8' });
     assert.deepEqual((await checkTools(noSettings, machine)).problems, []);
 });
+
+test('supported versions: 12.3.1 and later, 14 betas included', async () => {
+    const { isSupported, supportedReleases } = await import('../tools');
+    for (const v of ['12.3.1', '12.3.5', '14.0-BETA1', '14.0-BETA4', '14.0', '15.1'])
+        assert.equal(isSupported(v), true, v);
+    for (const v of ['12.3', '12.2.1', '12.0', '11.4.1', 'nonsense'])
+        assert.equal(isSupported(v), false, v);
+
+    const releases = parseReleases([
+        ...githubReleases,
+        { tag_name: 'v12.2.1', prerelease: false, published_at: '2026-06-20T00:00:00Z', assets: [{ name: 'prog8c-12.2.1-all.jar', browser_download_url: 'https://x/12.2.1.jar' }] },
+        { tag_name: 'v12.3', prerelease: false, published_at: '2026-08-05T00:00:00Z', assets: [{ name: 'prog8c-12.3-all.jar', browser_download_url: 'https://x/12.3.jar' }] },
+    ]);
+    assert.deepEqual(supportedReleases(releases).map(r => r.version), ['14.0-BETA4', '12.3.5', '12.3.4']);
+});
+
+test('an unsupported version chosen by hand is a warning, not a stop', async () => {
+    const files = ['C:/ext/prog8/12.2.1/prog8c-12.2.1-all.jar', 'C:/jdk/bin/java.exe', 'C:/t/64tass.exe'];
+    const machine = fakeMachine(files, { [path.normalize('C:/jdk/bin/java.exe')]: java21 }, { PATH: 'C:/jdk/bin;C:/t' });
+    const check = await checkTools({ ...noSettings, version: '12.2.1', versionFolder: 'C:/ext/prog8/12.2.1' }, machine);
+    assert.equal(check.problems.length, 1);
+    assert.equal(check.problems[0].warning, true);
+    assert.match(check.problems[0].message, /12\.2\.1.*doesn't support/);
+});

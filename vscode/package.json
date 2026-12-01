@@ -143,7 +143,7 @@
                         "12.3.5",
                         "14.0-BETA4"
                     ],
-                    "markdownDescription": "The Prog8 version to build with, downloaded from its GitHub releases the first time: empty for the version the debugger is tested with (12.3.5), `latest` for the newest release, `latest-beta` for the newest including betas, or a version such as `14.0-BETA4`. Use **X16 Prog8: Choose Prog8 Version** to pick from the list. `bitMagicX16Prog8.compilerPath` wins over this if it is set."
+                    "markdownDescription": "The Prog8 version to build with: empty for the version the debugger is tested with (12.3.5), `latest` for the newest release, `latest-beta` for the newest including betas, or a version such as `14.0-BETA4`. The debugger supports 12.3.1 and later, including the 14.0 betas. It's downloaded from Prog8's GitHub releases as soon as you set it.\n\n[Choose from the list of releases](command:x16prog8.chooseVersion)\n\n`#bitMagicX16Prog8.compilerPath#` wins over this if it's set."
                 },
                 "bitMagicX16Prog8.javaPath": {
                     "type": "string",

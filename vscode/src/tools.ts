@@ -9,8 +9,24 @@ export const prog8Version = '12.3.5';
 export const jarName = `prog8c-${prog8Version}-all.jar`;
 /** Prog8 needs Java 17 or later. */
 export const minimumJava = 17;
-/** Older compilers may write the files the debugger reads differently. */
-export const minimumProg8Major = 12;
+/**
+ * The oldest Prog8 the debugger supports: 12.3.x and 14 (betas included) are. Older ones write the files it reads
+ * differently, or (12.3.0 on Windows) fail on the library's own paths.
+ */
+export const minimumSupported = [12, 3, 1];
+export const supportedText = '12.3.1 and later, including the 14.0 betas';
+
+/** The numbers at the start of a version: 14.0-BETA4 is [14, 0], 12.3 is [12, 3]. */
+export function versionNumbers(version: string): number[] {
+    const m = version.replace(/^v/i, '').match(/^\d+(?:\.\d+)*/);
+    return m ? m[0].split('.').map(Number) : [];
+}
+
+/** Whether the debugger supports a Prog8 version. */
+export function isSupported(version: string): boolean {
+    const numbers = versionNumbers(version);
+    return numbers.length > 0 && compareVersions(numbers, minimumSupported) >= 0;
+}
 
 export interface ToolSettings {
     compilerPath: string;
@@ -121,6 +137,11 @@ export function parseReleases(json: any[]): Release[] {
     return releases.sort((a, b) => b.published.localeCompare(a.published));
 }
 
+/** The releases the debugger supports, for the version picker. */
+export function supportedReleases(releases: Release[]): Release[] {
+    return releases.filter(r => isSupported(r.version));
+}
+
 /**
  * The version a prog8Version setting means: empty for the tested version (handled as no choice), latest for the
  * newest stable release, latest-beta for the newest of all, or the version itself.
@@ -130,9 +151,9 @@ export function resolveVersion(setting: string, releases: Release[]): string | u
     if (!s)
         return undefined;
     if (s.toLowerCase() === 'latest')
-        return releases.find(r => !r.prerelease)?.version;
+        return supportedReleases(releases).find(r => !r.prerelease)?.version;
     if (s.toLowerCase() === 'latest-beta')
-        return releases[0]?.version;
+        return supportedReleases(releases)[0]?.version;
     return s;
 }
 
@@ -297,11 +318,10 @@ export async function checkTools(settings: ToolSettings, platform: Platform = ma
     const prog8 = findProg8c(settings, platform);
     result.prog8c = prog8.file;
     const version = prog8.file ? jarVersionText(prog8.file) : undefined;
-    const major = version ? Number(version.split(/[.-]/)[0]) : undefined;
     if (prog8.problem)
         result.problems.push(prog8.problem);
-    else if (major !== undefined && major < minimumProg8Major)
-        result.problems.push({ tool: 'prog8c', warning: true, message: `The Prog8 compiler found is ${version}; the debugger is made for ${prog8Version}, so it may not work with an older one.` });
+    else if (version && !isSupported(version))
+        result.problems.push({ tool: 'prog8c', warning: true, message: `The Prog8 compiler found is ${version}, which the debugger doesn't support (it supports ${supportedText}).` });
     else if (version && version !== prog8Version)
         result.problems.push({ tool: 'prog8c', info: true, message: `Using Prog8 ${version}. The debugger is tested with ${prog8Version}; other versions, betas especially, may write the files it reads differently.` });
 

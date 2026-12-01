@@ -66,7 +66,7 @@ The extension always passes `-target cx16`, `-dumpvars` and `-asmlist` to `prog8
 
 ## Using a different Prog8
 
-The debugger is made and tested with Prog8 12.3.5, and that's what the extension uses unless you say otherwise. To try a newer release or a beta, run *X16 Prog8: Choose Prog8 Version*: it lists Prog8's releases from GitHub, with the betas, the latest and the tested one marked, and downloads the one you pick. `latest` and `latest-beta` follow new releases as they come out (the list is checked twice a day).
+The debugger is made and tested with Prog8 12.3.5, and that's what the extension uses unless you say otherwise. It supports 12.3.1 and later, including the 14.0 betas; older versions write the files it reads differently. To use another supported version, run *X16 Prog8: Choose Prog8 Version*: it lists those releases from GitHub, with the betas, the latest and the tested one marked, and downloads the one you pick. Setting `bitMagicX16Prog8.prog8Version` in the Settings page downloads it straight away too, and its description has a link to the same list. `latest` and `latest-beta` follow new releases as they come out (the list is checked twice a day).
 
 ```json
 {

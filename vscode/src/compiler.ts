@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as https from 'https';
 import * as path from 'path';
 import { CompilerMessage, compilerArguments, compilerCommand, compilerMessages, parseCompilerOutput, varsFile } from './launch';
-import { Release, ToolCheck, ToolProblem, ToolSettings, checkTools, jarName, parseReleases, prog8Version, resolveVersion } from './tools';
+import { Release, ToolCheck, ToolProblem, ToolSettings, checkTools, jarName, parseReleases, prog8Version, resolveVersion, supportedReleases, supportedText } from './tools';
 
 export interface Tools {
     prog8c: string;
@@ -81,8 +81,32 @@ export class Compiler implements vscode.Disposable {
         return path.join(this.context.globalStorageUri.fsPath, 'prog8', version);
     }
 
-    /** Downloads a Prog8 version's compiler into the extension's storage. */
-    private async downloadVersion(version: string): Promise<boolean> {
+    private readonly downloads = new Map<string, Promise<boolean>>();
+
+    /** Downloads a Prog8 version's compiler into the extension's storage, once even if asked for twice at the same time. */
+    private downloadVersion(version: string): Promise<boolean> {
+        let download = this.downloads.get(version);
+        if (!download) {
+            download = this.fetchVersion(version).finally(() => this.downloads.delete(version));
+            this.downloads.set(version, download);
+        }
+        return download;
+    }
+
+    /** Whether a version's compiler is already downloaded. */
+    private hasVersion(version: string): boolean {
+        const folder = this.versionFolder(version);
+        return fs.existsSync(folder) && fs.readdirSync(folder).some(f => f.toLowerCase().endsWith('.jar'));
+    }
+
+    /** The setting changed (in the Settings page, settings.json or Choose Prog8 Version): fetch the version now, not at the first build. */
+    async settingsChanged(): Promise<void> {
+        const version = await this.chosenVersion();
+        if (version && !this.hasVersion(version) && await this.downloadVersion(version))
+            vscode.window.setStatusBarMessage(`X16 Prog8: Prog8 ${version} is ready`, 5000);
+    }
+
+    private async fetchVersion(version: string): Promise<boolean> {
         const release = (await this.releases(false))?.find(r => r.version === version) ?? (await this.releases(true))?.find(r => r.version === version);
         if (!release) {
             vscode.window.showErrorMessage(`X16 Prog8: there's no Prog8 release '${version}' with a compiler on GitHub (bitMagicX16Prog8.prog8Version).`);
@@ -103,9 +127,10 @@ export class Compiler implements vscode.Disposable {
         }
     }
 
-    /** The Choose Prog8 Version command: pick from the releases on GitHub, betas included. */
+    /** The Choose Prog8 Version command: pick from the releases on GitHub the debugger supports, betas included. */
     async chooseVersion(): Promise<void> {
-        const releases = await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: 'Getting Prog8\'s releases' }, () => this.releases(true));
+        const all = await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: 'Getting Prog8\'s releases' }, () => this.releases(true));
+        const releases = all ? supportedReleases(all) : undefined;
         if (!releases || releases.length === 0) {
             vscode.window.showErrorMessage('X16 Prog8: couldn\'t get the list of Prog8 releases from GitHub.');
             return;
@@ -119,7 +144,7 @@ export class Compiler implements vscode.Disposable {
             { label: `${mark('')}Tested (${prog8Version})`, description: 'the version the debugger is made and tested with', value: '' },
             { label: `${mark('latest')}Latest release`, description: latest ? `now ${latest}` : '', value: 'latest' },
             { label: `${mark('latest-beta')}Latest, including betas`, description: `now ${releases[0].version}`, value: 'latest-beta' },
-            { label: 'Releases', kind: vscode.QuickPickItemKind.Separator, value: '' },
+            { label: `Releases the debugger supports (${supportedText})`, kind: vscode.QuickPickItemKind.Separator, value: '' },
             ...releases.map(r => ({
                 label: `${mark(r.version)}${r.version}`,
                 description: [r.prerelease ? 'beta' : '', r.version === latest ? 'latest' : '', r.version === prog8Version ? 'tested' : '', r.published.slice(0, 10)].filter(s => s).join(' · '),
@@ -130,10 +155,10 @@ export class Compiler implements vscode.Disposable {
         const picked = await vscode.window.showQuickPick(items, { title: 'Prog8 version', placeHolder: 'The Prog8 compiler to build with' });
         if (!picked)
             return;
+        // the change itself starts the download (settingsChanged); wait for it here
         await vscode.workspace.getConfiguration('bitMagicX16Prog8').update('prog8Version', picked.value, vscode.ConfigurationTarget.Global);
-
         const version = picked.value ? await this.chosenVersion() : undefined;
-        if (version && !fs.existsSync(this.versionFolder(version)))
+        if (version && !this.hasVersion(version))
             await this.downloadVersion(version);
         if (vscode.workspace.getConfiguration('bitMagicX16Prog8').get<string>('compilerPath', '').trim())
             vscode.window.showWarningMessage('X16 Prog8: bitMagicX16Prog8.compilerPath is set, and it wins over the chosen version. Clear it to use this one.');
