@@ -54,12 +54,14 @@ The extension compiles with `-target cx16 -noopt` (plus `-dumpvars` and `-asmlis
 | Run Prog8 File on the X16 | The same, without debugging. |
 | Compile Prog8 File | Just compile, with the messages in the Problems view. |
 | Show the X16 Screen | Open the X16 Screen tab. |
+| Choose Prog8 Version | Pick the Prog8 to build with from its GitHub releases, betas included. |
 | Check Tools (Java, 64tass, Prog8) | Say what was found and what's missing. The same check runs when a folder with `.p8` files opens. |
 | Create X16 Prog8 Project | Write a `main.p8`, `launch.json` and `.gitignore` into a folder, to try it on. Also in the Explorer when no folder is open. |
 
 | Setting | |
 |---|---|
 | `bitMagicX16Prog8.compilerPath` | A `prog8c-*-all.jar`, the folder it's in, or a `prog8c` launcher. If empty: `PROG8C`, a downloaded copy, `prog8c` on the PATH, or else the extension offers to download it. |
+| `bitMagicX16Prog8.prog8Version` | The Prog8 to build with, downloaded the first time: empty for the tested 12.3.5, `latest`, `latest-beta`, or a version such as `14.0-BETA4`. `compilerPath` wins if set. |
 | `bitMagicX16Prog8.javaPath` | Java (or a JDK folder). If empty: `JAVA_HOME`, the PATH, then the usual install folders. |
 | `bitMagicX16Prog8.tass64Path` | 64tass (or its folder). If empty: `TASS64`, then the PATH. |
 | `bitMagicX16Prog8.compilerArgs` | prog8c arguments for every build, eg `["-srcdirs", "lib"]`. |

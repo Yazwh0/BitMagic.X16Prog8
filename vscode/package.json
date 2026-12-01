@@ -83,6 +83,11 @@
                 "command": "x16prog8.checkTools",
                 "title": "Check Tools (Java, 64tass, Prog8)",
                 "category": "X16 Prog8"
+            },
+            {
+                "command": "x16prog8.chooseVersion",
+                "title": "Choose Prog8 Version",
+                "category": "X16 Prog8"
             }
         ],
         "viewsWelcome": [
@@ -126,7 +131,19 @@
                 "bitMagicX16Prog8.compilerPath": {
                     "type": "string",
                     "default": "",
-                    "description": "The Prog8 compiler: a prog8c-*-all.jar (run with Java), the folder it is in, or a prog8c launcher. If empty: PROG8C, then a downloaded copy, then prog8c on the PATH, or else the extension offers to download Prog8."
+                    "description": "The Prog8 compiler: a prog8c-*-all.jar (run with Java), the folder it is in, or a prog8c launcher. Wins over bitMagicX16Prog8.prog8Version. If both are empty: PROG8C, then a downloaded copy, then prog8c on the PATH, or else the extension offers to download Prog8."
+                },
+                "bitMagicX16Prog8.prog8Version": {
+                    "type": "string",
+                    "default": "",
+                    "examples": [
+                        "",
+                        "latest",
+                        "latest-beta",
+                        "12.3.5",
+                        "14.0-BETA4"
+                    ],
+                    "markdownDescription": "The Prog8 version to build with, downloaded from its GitHub releases the first time: empty for the version the debugger is tested with (12.3.5), `latest` for the newest release, `latest-beta` for the newest including betas, or a version such as `14.0-BETA4`. Use **X16 Prog8: Choose Prog8 Version** to pick from the list. `bitMagicX16Prog8.compilerPath` wins over this if it is set."
                 },
                 "bitMagicX16Prog8.javaPath": {
                     "type": "string",

@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as https from 'https';
 import * as path from 'path';
 import { CompilerMessage, compilerArguments, compilerCommand, compilerMessages, parseCompilerOutput, varsFile } from './launch';
-import { ToolCheck, ToolProblem, ToolSettings, checkTools, jarName, prog8Version } from './tools';
+import { Release, ToolCheck, ToolProblem, ToolSettings, checkTools, jarName, parseReleases, prog8Version, resolveVersion } from './tools';
 
 export interface Tools {
     prog8c: string;
@@ -22,6 +22,9 @@ export interface CompileResult {
 }
 
 const quietKey = 'x16prog8.toolCheckQuiet';
+const releasesKey = 'x16prog8.releases';
+/** How long the list of Prog8 releases is kept before asking GitHub again (for latest and latest-beta). */
+const releasesFor = 12 * 60 * 60 * 1000;
 
 export class Compiler implements vscode.Disposable {
     private readonly diagnostics = vscode.languages.createDiagnosticCollection('prog8');
@@ -29,14 +32,113 @@ export class Compiler implements vscode.Disposable {
     constructor(private readonly context: vscode.ExtensionContext, private readonly output: vscode.OutputChannel) {
     }
 
-    private toolSettings(): ToolSettings {
+    private async toolSettings(): Promise<ToolSettings> {
         const settings = vscode.workspace.getConfiguration('bitMagicX16Prog8');
+        const version = await this.chosenVersion();
         return {
             compilerPath: settings.get<string>('compilerPath', ''),
             javaPath: settings.get<string>('javaPath', ''),
             tass64Path: settings.get<string>('tass64Path', ''),
             downloadedJar: this.downloadedJar(),
+            version,
+            versionFolder: version ? this.versionFolder(version) : undefined,
         };
+    }
+
+    // ---- Prog8 versions
+
+    /** The version bitMagicX16Prog8.prog8Version asks for, with latest and latest-beta worked out; undefined for the tested one. */
+    private async chosenVersion(): Promise<string | undefined> {
+        const setting = vscode.workspace.getConfiguration('bitMagicX16Prog8').get<string>('prog8Version', '').trim();
+        if (!setting)
+            return undefined;
+        if (!/^latest(-beta)?$/i.test(setting))
+            return resolveVersion(setting, []);
+
+        const releases = await this.releases(false);
+        const version = releases ? resolveVersion(setting, releases) : undefined;
+        if (!version)
+            this.output.appendLine(`Couldn't work out which Prog8 '${setting}' is (no list of releases from GitHub), so using ${prog8Version}.`);
+        return version;
+    }
+
+    /** Prog8's releases with a compiler jar, newest first: from GitHub, or the copy kept from the last time. */
+    async releases(fresh: boolean): Promise<Release[] | undefined> {
+        const kept = this.context.globalState.get<{ at: number; releases: Release[] }>(releasesKey);
+        if (!fresh && kept && Date.now() - kept.at < releasesFor)
+            return kept.releases;
+        try {
+            const releases = parseReleases(JSON.parse(await fetchText('https://api.github.com/repos/irmen/prog8/releases?per_page=100')));
+            await this.context.globalState.update(releasesKey, { at: Date.now(), releases });
+            return releases;
+        } catch (e: any) {
+            this.output.appendLine(`Couldn't get Prog8's releases from GitHub: ${e.message ?? e}`);
+            return kept?.releases;
+        }
+    }
+
+    private versionFolder(version: string): string {
+        return path.join(this.context.globalStorageUri.fsPath, 'prog8', version);
+    }
+
+    /** Downloads a Prog8 version's compiler into the extension's storage. */
+    private async downloadVersion(version: string): Promise<boolean> {
+        const release = (await this.releases(false))?.find(r => r.version === version) ?? (await this.releases(true))?.find(r => r.version === version);
+        if (!release) {
+            vscode.window.showErrorMessage(`X16 Prog8: there's no Prog8 release '${version}' with a compiler on GitHub (bitMagicX16Prog8.prog8Version).`);
+            return false;
+        }
+        try {
+            await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Downloading Prog8 ${version}` }, async () => {
+                const jar = path.join(this.versionFolder(version), release.jarName);
+                fs.mkdirSync(path.dirname(jar), { recursive: true });
+                await fetch(release.jarUrl, jar + '.download');
+                fs.renameSync(jar + '.download', jar);
+                this.output.appendLine(`Downloaded Prog8 ${version} to ${jar}`);
+            });
+            return true;
+        } catch (e: any) {
+            vscode.window.showErrorMessage(`Couldn't download Prog8 ${version}: ${e.message ?? e}`);
+            return false;
+        }
+    }
+
+    /** The Choose Prog8 Version command: pick from the releases on GitHub, betas included. */
+    async chooseVersion(): Promise<void> {
+        const releases = await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: 'Getting Prog8\'s releases' }, () => this.releases(true));
+        if (!releases || releases.length === 0) {
+            vscode.window.showErrorMessage('X16 Prog8: couldn\'t get the list of Prog8 releases from GitHub.');
+            return;
+        }
+
+        const current = vscode.workspace.getConfiguration('bitMagicX16Prog8').get<string>('prog8Version', '').trim();
+        const latest = releases.find(r => !r.prerelease)?.version;
+        type Item = vscode.QuickPickItem & { value: string };
+        const mark = (value: string) => (value === current ? '$(check) ' : '');
+        const items: Item[] = [
+            { label: `${mark('')}Tested (${prog8Version})`, description: 'the version the debugger is made and tested with', value: '' },
+            { label: `${mark('latest')}Latest release`, description: latest ? `now ${latest}` : '', value: 'latest' },
+            { label: `${mark('latest-beta')}Latest, including betas`, description: `now ${releases[0].version}`, value: 'latest-beta' },
+            { label: 'Releases', kind: vscode.QuickPickItemKind.Separator, value: '' },
+            ...releases.map(r => ({
+                label: `${mark(r.version)}${r.version}`,
+                description: [r.prerelease ? 'beta' : '', r.version === latest ? 'latest' : '', r.version === prog8Version ? 'tested' : '', r.published.slice(0, 10)].filter(s => s).join(' · '),
+                value: r.version,
+            })),
+        ];
+
+        const picked = await vscode.window.showQuickPick(items, { title: 'Prog8 version', placeHolder: 'The Prog8 compiler to build with' });
+        if (!picked)
+            return;
+        await vscode.workspace.getConfiguration('bitMagicX16Prog8').update('prog8Version', picked.value, vscode.ConfigurationTarget.Global);
+
+        const version = picked.value ? await this.chosenVersion() : undefined;
+        if (version && !fs.existsSync(this.versionFolder(version)))
+            await this.downloadVersion(version);
+        if (vscode.workspace.getConfiguration('bitMagicX16Prog8').get<string>('compilerPath', '').trim())
+            vscode.window.showWarningMessage('X16 Prog8: bitMagicX16Prog8.compilerPath is set, and it wins over the chosen version. Clear it to use this one.');
+        else
+            vscode.window.setStatusBarMessage(`X16 Prog8: building with Prog8 ${version ?? prog8Version}`, 5000);
     }
 
     /**
@@ -131,17 +233,22 @@ export class Compiler implements vscode.Disposable {
 
     /** The tools for a build, or undefined having said what's missing (and offered to download Prog8). */
     async findTools(): Promise<Tools | undefined> {
-        let check = await checkTools(this.toolSettings());
+        const settings = await this.toolSettings();
+        let check = await checkTools(settings);
         this.log(check);
 
-        // the one thing that can be fetched: offer it, then look again
-        if (check.problems.some(p => p.tool === 'prog8c' && !p.warning) && !this.toolSettings().compilerPath.trim()) {
+        // the one thing that can be fetched: a chosen version is downloaded (it was asked for); otherwise offer to
+        if (check.problems.some(p => p.downloadable) && settings.version) {
+            if (!await this.downloadVersion(settings.version))
+                return undefined;
+            check = await checkTools(settings);
+        } else if (check.problems.some(p => p.tool === 'prog8c' && !p.warning && !p.info) && !settings.compilerPath.trim()) {
             if (!await this.offerDownload())
                 return undefined;
-            check = await checkTools(this.toolSettings());
+            check = await checkTools(settings);
         }
 
-        const blocking = check.problems.filter(p => !p.warning);
+        const blocking = check.problems.filter(p => !p.warning && !p.info);
         if (blocking.length > 0) {
             this.showProblem(blocking[0], vscode.window.showErrorMessage, []);
             return undefined;
@@ -155,18 +262,20 @@ export class Compiler implements vscode.Disposable {
     async checkOnStartup(): Promise<void> {
         if (this.context.globalState.get<boolean>(quietKey))
             return;
-        const check = await checkTools(this.toolSettings());
+        const check = await checkTools(await this.toolSettings());
         this.log(check);
-        for (const problem of check.problems)
+        // a chosen version not downloaded yet is fetched on the first build, so it's nothing to warn about
+        for (const problem of check.problems.filter(p => !p.info && !p.downloadable))
             this.showProblem(problem, vscode.window.showWarningMessage, ['Don\'t Show Again']);
     }
 
     /** The Check Tools command: what was found, and what's wrong. */
     async checkCommand(): Promise<void> {
         await this.context.globalState.update(quietKey, false);
-        const check = await checkTools(this.toolSettings());
+        const check = await checkTools(await this.toolSettings());
         this.log(check);
         this.output.show(true);
+        check.problems = check.problems.filter(p => !p.info); // in the output already
         if (check.problems.length === 0) {
             vscode.window.showInformationMessage(`X16 Prog8: everything's there. Prog8 ${path.basename(check.prog8c ?? '')}${check.javaVersion ? `, Java ${check.javaVersion}` : ''}, 64tass.`);
             return;
@@ -178,16 +287,21 @@ export class Compiler implements vscode.Disposable {
     private log(check: ToolCheck) {
         this.output.appendLine(`Tools: Prog8 ${check.prog8c ?? 'not found'}; Java ${check.java ? `${check.javaVersion} ${check.java}` : check.prog8c && !/\.jar$/i.test(check.prog8c) ? '(the launcher\'s own)' : 'not found'}; 64tass ${check.tass64 ?? 'not found'}`);
         for (const p of check.problems)
-            this.output.appendLine(`  ${p.warning ? 'warning' : 'missing'}: ${p.message}`);
+            this.output.appendLine(`  ${p.info ? 'note' : p.warning ? 'warning' : 'missing'}: ${p.message}`);
     }
 
     /** A problem as a message, with buttons to fix it. */
     private async showProblem(problem: ToolProblem, show: (message: string, ...items: string[]) => Thenable<string | undefined>, more: string[]) {
         const fixes: Record<string, [string, () => void][]> = {
-            prog8c: [
-                ['Set Path', () => vscode.commands.executeCommand('workbench.action.openSettings', 'bitMagicX16Prog8.compilerPath')],
-                ['Download', async () => { await this.offerDownload(false); }],
-            ],
+            prog8c: problem.downloadable
+                ? [
+                    ['Download', async () => { const v = await this.chosenVersion(); if (v) await this.downloadVersion(v); }],
+                    ['Choose Version', () => this.chooseVersion()],
+                ]
+                : [
+                    ['Set Path', () => vscode.commands.executeCommand('workbench.action.openSettings', 'bitMagicX16Prog8.compilerPath')],
+                    ['Download', async () => { await this.offerDownload(false); }],
+                ],
             java: [
                 ['Get Java', () => vscode.env.openExternal(vscode.Uri.parse('https://adoptium.net/'))],
                 ['Set Path', () => vscode.commands.executeCommand('workbench.action.openSettings', 'bitMagicX16Prog8.javaPath')],
@@ -255,6 +369,24 @@ function run(exe: string, args: string[], cwd: string, tass64?: string): Promise
             const code = error ? (typeof (error as any).code === 'number' ? (error as any).code : null) : 0;
             resolve({ code, stdout: stdout ?? '', stderr: stderr ?? '', error: code === null && error ? error.message : undefined });
         });
+    });
+}
+
+/** A URL's text, eg GitHub's API (which wants a User-Agent). */
+function fetchText(url: string): Promise<string> {
+    return new Promise((resolve, reject) => {
+        https.get(url, { headers: { 'User-Agent': 'bitmagic-x16prog8', Accept: 'application/vnd.github+json' } }, response => {
+            const status = response.statusCode ?? 0;
+            if (status !== 200) {
+                response.resume();
+                reject(new Error(`HTTP ${status}`));
+                return;
+            }
+            let text = '';
+            response.setEncoding('utf8');
+            response.on('data', chunk => text += chunk);
+            response.on('end', () => resolve(text));
+        }).on('error', reject);
     });
 }
 

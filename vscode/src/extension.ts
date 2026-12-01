@@ -36,6 +36,7 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.commands.registerCommand('x16prog8.showScreen', () => screen.show()),
         vscode.commands.registerCommand('x16prog8.createProject', createProject),
         vscode.commands.registerCommand('x16prog8.checkTools', () => compiler.checkCommand()),
+        vscode.commands.registerCommand('x16prog8.chooseVersion', () => compiler.chooseVersion()),
     );
 
     // say now if a tool a build needs is missing, rather than at the first F5; only in a Prog8 workspace

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import * as path from 'path';
-import { Platform, ToolSettings, checkTools, jarVersion, parseJavaVersion } from '../tools';
+import { Platform, ToolSettings, checkTools, jarVersion, jarVersionText, parseJavaVersion, parseReleases, resolveVersion } from '../tools';
 
 /** A machine with just these files, and these Java versions. */
 function fakeMachine(files: string[], javaVersions: Record<string, string> = {}, env: Record<string, string> = {}): Platform {
@@ -113,4 +113,66 @@ test('settings that point nowhere are reported, not looked past', async () => {
     const check = await checkTools({ ...noSettings, tass64Path: 'C:/nowhere/64tass.exe', javaPath: 'C:/nojdk' }, machine);
     assert.deepEqual(check.problems.map(p => p.tool), ['java', 'tass64']);
     assert.match(check.problems[1].message, /bitMagicX16Prog8\.tass64Path/);
+});
+
+// ---- choosing a Prog8 version
+
+const githubReleases = [
+    { tag_name: 'v12.3.5', prerelease: false, published_at: '2026-10-29T19:19:26Z', assets: [{ name: 'prog8c-12.3.5-all.jar', browser_download_url: 'https://x/12.3.5.jar' }] },
+    { tag_name: 'v14.0-BETA4', prerelease: true, published_at: '2026-11-22T19:53:12Z', assets: [{ name: 'prog8c-14.0-BETA4-all.jar', browser_download_url: 'https://x/beta4.jar' }, { name: 'source.zip' }] },
+    { tag_name: 'v12.3.4', prerelease: false, published_at: '2026-09-12T10:00:00Z', assets: [{ name: 'prog8c-12.3.4-all.jar', browser_download_url: 'https://x/12.3.4.jar' }] },
+    { tag_name: 'v1.0-docs', prerelease: false, published_at: '2026-12-01T00:00:00Z', assets: [] },
+    { tag_name: 'v15.0', draft: true, prerelease: false, published_at: '2026-12-01T00:00:00Z', assets: [{ name: 'prog8c-15.0-all.jar', browser_download_url: 'https://x/15.jar' }] },
+];
+
+test('releases with a compiler jar are listed newest first, drafts and jar-less ones left out', () => {
+    const releases = parseReleases(githubReleases);
+    assert.deepEqual(releases.map(r => [r.version, r.prerelease, r.jarName]), [
+        ['14.0-BETA4', true, 'prog8c-14.0-BETA4-all.jar'],
+        ['12.3.5', false, 'prog8c-12.3.5-all.jar'],
+        ['12.3.4', false, 'prog8c-12.3.4-all.jar'],
+    ]);
+    assert.equal(releases[0].jarUrl, 'https://x/beta4.jar');
+});
+
+test('the version setting: empty is the tested one, latest skips betas, latest-beta does not', () => {
+    const releases = parseReleases(githubReleases);
+    assert.equal(resolveVersion('', releases), undefined);
+    assert.equal(resolveVersion('latest', releases), '12.3.5');
+    assert.equal(resolveVersion('LATEST-BETA', releases), '14.0-BETA4');
+    assert.equal(resolveVersion('v12.3.4', releases), '12.3.4');
+    assert.equal(resolveVersion('latest', []), undefined);
+});
+
+test('beta versions come from the jar name', () => {
+    assert.equal(jarVersionText('C:/x/prog8c-14.0-BETA4-all.jar'), '14.0-BETA4');
+    assert.equal(jarVersionText('prog8c-12.3.5-all.jar'), '12.3.5');
+    assert.equal(jarVersionText('prog8c.cmd'), undefined);
+});
+
+test('a chosen version is the extension\'s download of it, with a note that it isn\'t the tested one', async () => {
+    const files = ['C:/ext/prog8/14.0-BETA4/prog8c-14.0-BETA4-all.jar', 'C:/jdk/bin/java.exe', 'C:/t/64tass.exe', 'C:/p8/prog8c-12.3.5-all.jar'];
+    const machine = fakeMachine(files, { [path.normalize('C:/jdk/bin/java.exe')]: java21 }, { PATH: 'C:/jdk/bin;C:/t;C:/p8' });
+    const check = await checkTools({ ...noSettings, version: '14.0-BETA4', versionFolder: 'C:/ext/prog8/14.0-BETA4' }, machine);
+
+    assert.equal(path.basename(check.prog8c!), 'prog8c-14.0-BETA4-all.jar');
+    assert.equal(check.problems.length, 1);
+    assert.equal(check.problems[0].info, true);
+    assert.match(check.problems[0].message, /14\.0-BETA4.*12\.3\.5/);
+});
+
+test('a chosen version not downloaded yet can be fetched, and nothing else is used instead', async () => {
+    const machine = fakeMachine(['C:/jdk/bin/java.exe', 'C:/t/64tass.exe', 'C:/p8/prog8c-12.3.5-all.jar'],
+        { [path.normalize('C:/jdk/bin/java.exe')]: java21 }, { PATH: 'C:/jdk/bin;C:/t;C:/p8' });
+    const check = await checkTools({ ...noSettings, version: '12.3.4', versionFolder: 'C:/ext/prog8/12.3.4' }, machine);
+
+    assert.equal(check.prog8c, undefined);
+    assert.equal(check.problems.length, 1);
+    assert.equal(check.problems[0].downloadable, true);
+});
+
+test('the tested version gets no note', async () => {
+    const machine = fakeMachine(['C:/jdk/bin/java.exe', 'C:/t/64tass.exe', 'C:/p8/prog8c-12.3.5-all.jar'],
+        { [path.normalize('C:/jdk/bin/java.exe')]: java21 }, { PATH: 'C:/jdk/bin;C:/t;C:/p8' });
+    assert.deepEqual((await checkTools(noSettings, machine)).problems, []);
 });

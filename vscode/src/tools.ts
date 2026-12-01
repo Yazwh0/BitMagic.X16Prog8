@@ -18,6 +18,10 @@ export interface ToolSettings {
     tass64Path: string;
     /** Where the extension keeps a Prog8 it downloaded. */
     downloadedJar: string;
+    /** A Prog8 version chosen with bitMagicX16Prog8.prog8Version (latest and latest-beta already worked out), if any. */
+    version?: string;
+    /** Where the extension keeps that version's jar. */
+    versionFolder?: string;
 }
 
 export type ToolName = 'prog8c' | 'java' | 'tass64';
@@ -28,6 +32,10 @@ export interface ToolProblem {
     message: string;
     /** Only a warning: a build can still be tried. */
     warning?: boolean;
+    /** Only worth knowing: written to the output, not shown as a message. */
+    info?: boolean;
+    /** The chosen Prog8 version isn't downloaded yet; the extension can fetch it. */
+    downloadable?: boolean;
 }
 
 export interface ToolCheck {
@@ -78,6 +86,56 @@ export function jarVersion(file: string): number[] | undefined {
     return m ? m[1].split('.').map(Number) : undefined;
 }
 
+/** The whole version in a compiler jar's name, betas included: 14.0-BETA4 from prog8c-14.0-BETA4-all.jar. */
+export function jarVersionText(file: string): string | undefined {
+    const m = path.basename(file).match(/^prog8(?:c|compiler)-(.+?)(?:-all)?\.jar$/i);
+    return m ? m[1] : undefined;
+}
+
+export interface Release {
+    /** As Prog8 names it, without the v: 12.3.5, 14.0-BETA4. */
+    version: string;
+    prerelease: boolean;
+    published: string;
+    jarName: string;
+    jarUrl: string;
+}
+
+/** Prog8's GitHub releases (the API's JSON) that have a compiler jar, newest first. */
+export function parseReleases(json: any[]): Release[] {
+    const releases: Release[] = [];
+    for (const r of json ?? []) {
+        if (r.draft)
+            continue;
+        const jar = (r.assets ?? []).find((a: any) => /^prog8(c|compiler).*\.jar$/i.test(a.name ?? ''));
+        if (!jar || typeof r.tag_name !== 'string')
+            continue;
+        releases.push({
+            version: r.tag_name.replace(/^v/i, ''),
+            prerelease: !!r.prerelease,
+            published: r.published_at ?? '',
+            jarName: jar.name,
+            jarUrl: jar.browser_download_url,
+        });
+    }
+    return releases.sort((a, b) => b.published.localeCompare(a.published));
+}
+
+/**
+ * The version a prog8Version setting means: empty for the tested version (handled as no choice), latest for the
+ * newest stable release, latest-beta for the newest of all, or the version itself.
+ */
+export function resolveVersion(setting: string, releases: Release[]): string | undefined {
+    const s = setting.trim().replace(/^v/i, '');
+    if (!s)
+        return undefined;
+    if (s.toLowerCase() === 'latest')
+        return releases.find(r => !r.prerelease)?.version;
+    if (s.toLowerCase() === 'latest-beta')
+        return releases[0]?.version;
+    return s;
+}
+
 function compareVersions(a: number[], b: number[]): number {
     for (let i = 0; i < Math.max(a.length, b.length); i++) {
         const d = (a[i] ?? 0) - (b[i] ?? 0);
@@ -121,6 +179,14 @@ export function findProg8c(settings: ToolSettings, platform: Platform): { file?:
         if (file && platform.exists(file))
             return { file };
         return { problem: { tool: 'prog8c', message: `The Prog8 compiler isn't at '${setting}' (bitMagicX16Prog8.compilerPath).` } };
+    }
+
+    // a version chosen in the settings is the extension's own download of it, and nothing else
+    if (settings.version) {
+        const jar = settings.versionFolder ? newestJar(settings.versionFolder, platform) : undefined;
+        if (jar)
+            return { file: jar };
+        return { problem: { tool: 'prog8c', downloadable: true, message: `Prog8 ${settings.version} (bitMagicX16Prog8.prog8Version) isn't downloaded yet.` } };
     }
 
     const fromEnvironment = platform.env.PROG8C;
@@ -230,11 +296,14 @@ export async function checkTools(settings: ToolSettings, platform: Platform = ma
 
     const prog8 = findProg8c(settings, platform);
     result.prog8c = prog8.file;
-    const version = prog8.file ? jarVersion(prog8.file) : undefined;
+    const version = prog8.file ? jarVersionText(prog8.file) : undefined;
+    const major = version ? Number(version.split(/[.-]/)[0]) : undefined;
     if (prog8.problem)
         result.problems.push(prog8.problem);
-    else if (version && version[0] < minimumProg8Major)
-        result.problems.push({ tool: 'prog8c', warning: true, message: `The Prog8 compiler found is ${version.join('.')}; the debugger is made for ${prog8Version}, so it may not work with an older one.` });
+    else if (major !== undefined && major < minimumProg8Major)
+        result.problems.push({ tool: 'prog8c', warning: true, message: `The Prog8 compiler found is ${version}; the debugger is made for ${prog8Version}, so it may not work with an older one.` });
+    else if (version && version !== prog8Version)
+        result.problems.push({ tool: 'prog8c', info: true, message: `Using Prog8 ${version}. The debugger is tested with ${prog8Version}; other versions, betas especially, may write the files it reads differently.` });
 
     // a launcher runs its own Java
     if (!prog8.file || /\.jar$/i.test(prog8.file)) {

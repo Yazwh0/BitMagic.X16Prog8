@@ -234,7 +234,8 @@ public sealed partial class AsmFile
                 count += items.Count;
                 return true;
             case "fill":
-                if (items.Count > 0 && TryParseInteger(items[0], out var n))
+                // 12.3 writes ".fill 3", 14.0 ".fill  3 * 1    ; array of 3 byte"
+                if (items.Count > 0 && TryEvaluate(items[0], out var n))
                 {
                     size += (int)n;
                     count += (int)n;
@@ -319,6 +320,24 @@ public sealed partial class AsmFile
         if (negative)
             value = -value;
         return ok;
+    }
+
+    /// <summary>A simple integer expression: numbers in 64tass syntax joined by <c>*</c> and <c>+</c>, eg <c>3 * 2</c>.</summary>
+    public static bool TryEvaluate(string text, out long value)
+    {
+        value = 0;
+        foreach (var term in text.Split('+'))
+        {
+            long product = 1;
+            foreach (var factor in term.Split('*'))
+            {
+                if (!TryParseInteger(factor, out var f))
+                    return false;
+                product *= f;
+            }
+            value += product;
+        }
+        return true;
     }
 
     /// <summary>A number in 64tass syntax: an integer or a decimal float.</summary>

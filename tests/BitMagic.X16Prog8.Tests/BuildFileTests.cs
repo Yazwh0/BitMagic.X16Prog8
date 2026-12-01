@@ -86,6 +86,20 @@ public sealed class BuildFileTests
     }
 
     [TestMethod]
+    [DataRow("3", 3L)]
+    [DataRow("3 * 1", 3L)]
+    [DataRow("4 * 2", 8L)]
+    [DataRow("$10 * 5 + 2", 82L)]
+    public void FillSizesCanBeExpressions(string text, long expected)
+    {
+        Assert.IsTrue(AsmFile.TryEvaluate(text, out var value));
+        Assert.AreEqual(expected, value);
+        // and in a listing as Prog8 14 writes it
+        var asm = new AsmFile(["p8b_main\t.proc", "p8v_a\t.fill  " + text + "    ; array of something", "\t.pend"]);
+        Assert.AreEqual((int)expected, asm.Data.Single().Size);
+    }
+
+    [TestMethod]
     public void ArgumentsSplitAtTopLevelCommas()
     {
         var (items, comment) = AsmFile.SplitArguments("<(a, b), ',' , $03 ; note; more");
