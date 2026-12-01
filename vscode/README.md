@@ -55,7 +55,7 @@ The extension compiles with `-target cx16 -noopt` (plus `-dumpvars` and `-asmlis
 | Compile Prog8 File | Just compile, with the messages in the Problems view. |
 | Show the X16 Screen | Open the X16 Screen tab. |
 | Check Tools (Java, 64tass, Prog8) | Say what was found and what's missing. The same check runs when a folder with `.p8` files opens. |
-| Create X16 Prog8 Project | Write a `main.p8` and `launch.json` into a folder, to try it on. Also in the Explorer when no folder is open. |
+| Create X16 Prog8 Project | Write a `main.p8`, `launch.json` and `.gitignore` into a folder, to try it on. Also in the Explorer when no folder is open. |
 
 | Setting | |
 |---|---|

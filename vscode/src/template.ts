@@ -52,11 +52,17 @@ export const launchJson = `{
 }
 `;
 
+/** The build output (the .prg, .asm, listings and the debugger's files) is made again on each build. */
+export const gitignore = `# made by the build: the .prg, the .asm and listings, and the files the debugger reads
+build/
+`;
+
 /** Writes the project's files into a folder, leaving any that are already there. */
 export function writeProject(folder: string): { written: string[]; skipped: string[] } {
     const files: [string, string][] = [
         ['main.p8', mainP8],
         [path.join('.vscode', 'launch.json'), launchJson],
+        ['.gitignore', gitignore],
     ];
 
     const written: string[] = [];
