@@ -61,7 +61,8 @@ The extension compiles with `-target cx16 -noopt` (plus `-dumpvars` and `-asmlis
 | Setting | |
 |---|---|
 | `bitMagicX16Prog8.compilerPath` | A `prog8c-*-all.jar`, the folder it's in, or a `prog8c` launcher. If empty: `PROG8C`, a downloaded copy, `prog8c` on the PATH, or else the extension offers to download it. |
-| `bitMagicX16Prog8.prog8Version` | The Prog8 to build with, downloaded as soon as it's set: empty for the tested 12.3.5, `latest`, `latest-beta`, or a version such as `14.0-BETA4`. The debugger supports 12.3.1 and later, including the 14.0 betas. `compilerPath` wins if set. |
+| `bitMagicX16Prog8.prog8Version` | A dropdown of the Prog8 to build with, downloaded as soon as it's set: the tested 12.3.5, the latest release, the latest including betas, or a particular release. The debugger supports 12.3.1 and later, including the 14.0 betas. `compilerPath` wins if set. |
+| `bitMagicX16Prog8.prog8VersionOther` | The version to use when `prog8Version` is *Other*, typed in: eg a release newer than the extension. |
 | `bitMagicX16Prog8.javaPath` | Java (or a JDK folder). If empty: `JAVA_HOME`, the PATH, then the usual install folders. |
 | `bitMagicX16Prog8.tass64Path` | 64tass (or its folder). If empty: `TASS64`, then the PATH. |
 | `bitMagicX16Prog8.compilerArgs` | prog8c arguments for every build, eg `["-srcdirs", "lib"]`. |

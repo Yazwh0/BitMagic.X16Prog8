@@ -108,10 +108,12 @@ jobs:
           npm ci
           npm run compile
           npm test
+          npm run versions # the Prog8 releases out now, for the Prog8 Version dropdown
           npm version "${{ steps.version.outputs.version }}" --no-git-tag-version --allow-same-version
           npx @vscode/vsce@4.1.1 package -o "bitmagic-x16prog8-${{ steps.version.outputs.version }}.vsix"
         env:
           CONFIGURATION: Release # which build of the debug mode vscode:prepublish copies in
+          GITHUB_TOKEN: ${{ github.token }} # for GitHub's API, which limits anonymous calls
 
       - name: Upload packages
         uses: actions/upload-artifact@v4

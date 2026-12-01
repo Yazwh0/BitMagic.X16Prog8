@@ -38,7 +38,7 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.commands.registerCommand('x16prog8.checkTools', () => compiler.checkCommand()),
         vscode.commands.registerCommand('x16prog8.chooseVersion', () => compiler.chooseVersion()),
         vscode.workspace.onDidChangeConfiguration(e => {
-            if (e.affectsConfiguration('bitMagicX16Prog8.prog8Version'))
+            if (e.affectsConfiguration('bitMagicX16Prog8.prog8Version') || e.affectsConfiguration('bitMagicX16Prog8.prog8VersionOther'))
                 compiler.settingsChanged().catch(err => output.appendLine(`Couldn't get the Prog8 version: ${err}`));
         }),
     );

@@ -49,7 +49,14 @@ export class Compiler implements vscode.Disposable {
 
     /** The version bitMagicX16Prog8.prog8Version asks for, with latest and latest-beta worked out; undefined for the tested one. */
     private async chosenVersion(): Promise<string | undefined> {
-        const setting = vscode.workspace.getConfiguration('bitMagicX16Prog8').get<string>('prog8Version', '').trim();
+        const settings = vscode.workspace.getConfiguration('bitMagicX16Prog8');
+        let setting = settings.get<string>('prog8Version', '').trim();
+        // the dropdown can't be typed in, so Other means the text setting below it
+        if (setting.toLowerCase() === 'other') {
+            setting = settings.get<string>('prog8VersionOther', '').trim();
+            if (!setting)
+                this.output.appendLine(`Prog8 Version is Other, but Prog8 Version Other is empty, so using ${prog8Version}.`);
+        }
         if (!setting)
             return undefined;
         if (!/^latest(-beta)?$/i.test(setting))
@@ -136,7 +143,10 @@ export class Compiler implements vscode.Disposable {
             return;
         }
 
-        const current = vscode.workspace.getConfiguration('bitMagicX16Prog8').get<string>('prog8Version', '').trim();
+        const currentSetting = vscode.workspace.getConfiguration('bitMagicX16Prog8').get<string>('prog8Version', '').trim();
+        const current = currentSetting.toLowerCase() === 'other'
+            ? vscode.workspace.getConfiguration('bitMagicX16Prog8').get<string>('prog8VersionOther', '').trim()
+            : currentSetting;
         const latest = releases.find(r => !r.prerelease)?.version;
         type Item = vscode.QuickPickItem & { value: string };
         const mark = (value: string) => (value === current ? '$(check) ' : '');
@@ -155,8 +165,16 @@ export class Compiler implements vscode.Disposable {
         const picked = await vscode.window.showQuickPick(items, { title: 'Prog8 version', placeHolder: 'The Prog8 compiler to build with' });
         if (!picked)
             return;
-        // the change itself starts the download (settingsChanged); wait for it here
-        await vscode.workspace.getConfiguration('bitMagicX16Prog8').update('prog8Version', picked.value, vscode.ConfigurationTarget.Global);
+        // the change itself starts the download (settingsChanged); wait for it here. A release newer than the
+        // dropdown's list goes in as Other, with the version in the text setting
+        const config = vscode.workspace.getConfiguration('bitMagicX16Prog8');
+        const listed: string[] = this.context.extension.packageJSON?.contributes?.configuration?.properties?.['bitMagicX16Prog8.prog8Version']?.enum ?? [];
+        if (listed.length === 0 || listed.includes(picked.value)) {
+            await config.update('prog8Version', picked.value, vscode.ConfigurationTarget.Global);
+        } else {
+            await config.update('prog8VersionOther', picked.value, vscode.ConfigurationTarget.Global);
+            await config.update('prog8Version', 'other', vscode.ConfigurationTarget.Global);
+        }
         const version = picked.value ? await this.chosenVersion() : undefined;
         if (version && !this.hasVersion(version))
             await this.downloadVersion(version);
