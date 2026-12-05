@@ -10,6 +10,7 @@ Debug [Prog8](https://github.com/irmen/prog8) programs for the Commander X16 in 
 - **Stop on a BRK** at the Prog8 line it was on, with the call stack and variables as they were.
 - **The X16 Screen** tab shows the display and takes your typing, and the **X16 Prog8 Live** view shows where the program is and its block variables while it runs.
 - Compiler errors and warnings go in the Problems view.
+- **Hovers on subroutines** (`txt.print`, your own) show their declaration and the comments that describe them, on variables their type, and on constants their value; **Go to Definition** (`F12`) opens them, in your files or the library's source.
 - **Hovers on registers and ROM routines** (`cx16.VERA_CTRL`, `cbm.CHROUT`) show their address, and with the X16 Reference installed `Ctrl+F1` opens their entry.
 - BitMagic's own views (memory, VERA layers, sprites, palette and the rest) work alongside, as they do for assembler.
 
@@ -47,6 +48,10 @@ The extension compiles with `-target cx16 -noopt` (plus `-dumpvars` and `-asmlis
 | `romFile` | The ROM to use, if not BitMagic's. |
 | `sourceFolder` | Where to find sources the build's paths don't find. |
 
+## Help on subroutines, variables and constants
+
+Hovering over a call to a subroutine shows its declaration and the comments that describe it: the comment on its line, the comment lines that start its body (the library's `; ---- prints a string` style), or the comment lines just above it. That works for the library's (`txt.print`, `diskio.load`) and your own. Variables show their declaration (so their type), a parameter says which subroutine it belongs to, and a constant shows its value as Prog8 worked it out: `const ubyte startXpos = boardOffsetX + 3` gives `= 17 ($11)`. *Go to Definition* (`F12`, or `Ctrl+click`) opens the declaration: in your file, or in the library's source, which the extension writes with `prog8c -libdump` the first time it's needed.
+
 ## Registers and ROM routines
 
 Hovering over a memory-mapped variable or ROM routine shows its declaration and address: the library's (`cx16.VERA_CTRL`, `cbm.CHROUT`, `cx16.r0`) and your own (`&ubyte ctrl = $9F25`, `extsub $FFD2 = ...`). They come from Prog8's output: the extension compiles a program in the background when a main file is opened and whenever one of its files is saved, so a new declaration shows once you save. That takes a second or two, as Prog8 starts Java each time; the compiler's errors and warnings go in the Problems view as it does. The output goes in the extension's own storage, so it never touches the `build` folder or a running debug session. Turn it off with `bitMagicX16Prog8.compileOnSave`, and the hovers then come from your last build.
@@ -63,7 +68,7 @@ With the [X16 Reference](https://marketplace.visualstudio.com/items?itemName=yaz
 | Show the X16 Screen | Open the X16 Screen tab. |
 | Choose Prog8 Version | Pick the Prog8 to build with from its GitHub releases, betas included. |
 | Check Tools (Java, 64tass, Prog8) | Say what was found and what's missing. The same check runs when a folder with `.p8` files opens. |
-| Create X16 Prog8 Project | Write a `main.p8`, `launch.json` and `.gitignore` into a folder, to try it on. Also in the Explorer when no folder is open. |
+| Create X16 Prog8 Project | Write a `main.p8`, `launch.json` and `.gitignore` into a folder, to try it on, and a `cspell.json` with Prog8's words (`ubyte`, `asmsub` and the rest) so Code Spell Checker doesn't flag them. Also in the Explorer when no folder is open. |
 
 | Setting | |
 |---|---|
