@@ -54,6 +54,8 @@ export async function findEntry(docs: DocsApi, symbol: AsmSymbol): Promise<DocEn
     if (!await docs.ready(false))
         return undefined;
     const target = docsTarget(symbol);
+    if (!target)
+        return undefined;
     return 'address' in target ? docs.addressName(target.address) : (await docs.lookup(target))[0];
 }
 
@@ -74,8 +76,8 @@ export function registerDocs(context: vscode.ExtensionContext, index: SymbolInde
             api = docs;
             provider = docs?.registerLookupProvider?.('prog8', async (document, position) => {
                 const found = await symbolAt(index, document, position);
-                if (!found)
-                    return undefined;
+                if (!found || found.symbol.address === undefined)
+                    return undefined; // a subroutine is Prog8's, not the X16's: F12 goes to it instead
                 // with the docs downloaded, the entry the hover shows; without, the reference finds it once it's
                 // downloaded them
                 if (await docs.ready(false))

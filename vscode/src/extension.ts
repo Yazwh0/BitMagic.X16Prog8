@@ -10,7 +10,7 @@ import { writeProject } from './template';
 import { SymbolIndex, pathKey } from './symbolIndex';
 import { BackgroundBuilder, BuildSettings } from './backgroundBuild';
 import { registerDocs } from './docs';
-import { registerHover } from './hover';
+import { registerDefinition, registerHover } from './hover';
 
 let output: vscode.OutputChannel;
 let compiler: Compiler;
@@ -27,7 +27,7 @@ export function activate(context: vscode.ExtensionContext) {
     const live = new LiveMonitor();
     const screen = new ScreenPanel(output);
     const backgroundFolder = path.join((context.storageUri ?? context.globalStorageUri).fsPath, 'background');
-    const symbols = new SymbolIndex(backgroundFolder);
+    const symbols = new SymbolIndex(backgroundFolder, () => compiler.libraryFolderQuietly());
 
     context.subscriptions.push(
         output,
@@ -36,6 +36,7 @@ export function activate(context: vscode.ExtensionContext) {
         screen,
         symbols,
         registerHover(symbols),
+        registerDefinition(symbols),
         vscode.window.registerWebviewViewProvider(LiveMonitor.viewId, live),
         vscode.debug.registerDebugConfigurationProvider('prog8', new Prog8ConfigurationProvider(context)),
         vscode.debug.registerDebugConfigurationProvider('prog8', new DynamicConfigurationProvider(), vscode.DebugConfigurationProviderTriggerKind.Dynamic),

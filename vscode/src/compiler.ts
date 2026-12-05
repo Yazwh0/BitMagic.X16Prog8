@@ -109,6 +109,7 @@ export class Compiler implements vscode.Disposable {
 
     /** The setting changed (in the Settings page, settings.json or Choose Prog8 Version): fetch the version now, not at the first build. */
     async settingsChanged(): Promise<void> {
+        this.library = undefined;
         const version = await this.chosenVersion();
         if (version && !this.hasVersion(version) && await this.downloadVersion(version))
             vscode.window.setStatusBarMessage(`X16 Prog8: Prog8 ${version} is ready`, 5000);
@@ -289,6 +290,24 @@ export class Compiler implements vscode.Disposable {
         fs.writeFileSync(path.join(outputFolder, stem + '.p8vars'), vars);
         this.stamp(source, outputFolder, tools, extra, optimise, started);
         return true;
+    }
+
+    private library: Promise<string | undefined> | undefined;
+
+    /**
+     * The library's sources, for hovers and Go to Definition, without a word if the tools aren't there: dumped the
+     * first time (a second or so), then kept until the Prog8 version changes.
+     */
+    libraryFolderQuietly(): Promise<string | undefined> {
+        this.library ??= this.quietTools().then(tools => tools ? this.libraryFolder(tools) : undefined).then(folder => {
+            if (!folder)
+                this.library = undefined; // try again next time: the tools may have arrived
+            return folder;
+        }, () => {
+            this.library = undefined;
+            return undefined;
+        });
+        return this.library;
     }
 
     /** The tools, if they're all there and good; undefined (without a word) if not. */

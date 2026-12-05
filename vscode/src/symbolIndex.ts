@@ -4,7 +4,8 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
-import { AsmSymbol, asmSources, isProg8Asm, parseAsmSymbols } from './asmSymbols';
+import { AsmSymbol, addParameters, asmSources, isProg8Asm, parseAsmSymbols, parseVarsDump } from './asmSymbols';
+import { helpAt } from './docLink';
 import { outputFolderFor } from './launch';
 
 interface Parsed {
@@ -22,6 +23,9 @@ export function pathKey(file: string): string {
     return process.platform === 'win32' ? normal.toLowerCase() : normal;
 }
 
+/** How a build names the library's files: library:/prog8lib/cx16/textio.p8. */
+const libraryPrefix = 'library:/prog8lib/';
+
 /** The file a background build records its program in, next to its .asm. */
 export const programFile = 'program.json';
 
@@ -32,8 +36,14 @@ export class SymbolIndex implements vscode.Disposable {
     private readonly watcher: vscode.FileSystemWatcher;
     private found: Promise<void> | undefined;
 
-    /** @param backgroundFolder where the background builds go, one folder each */
-    constructor(private readonly backgroundFolder: string) {
+    /** Source files read for their comments, kept until they change. */
+    private readonly texts = new Map<string, { mtimeMs: number; lines: string[] }>();
+
+    /**
+     * @param backgroundFolder where the background builds go, one folder each
+     * @param libraryFolder the folder prog8c -libdump wrote the library's sources into, if it can be had
+     */
+    constructor(private readonly backgroundFolder: string, private readonly libraryFolder: () => Promise<string | undefined>) {
         this.watcher = vscode.workspace.createFileSystemWatcher('**/*.asm');
         this.watcher.onDidCreate(uri => this.files.add(uri.fsPath));
         this.watcher.onDidDelete(uri => {
@@ -94,7 +104,18 @@ export class SymbolIndex implements vscode.Disposable {
                 return undefined; // a program that's since gone
             const root = program ? path.dirname(program) : path.dirname(path.dirname(file));
             const sources = new Set(asmSources(text).map(s => pathKey(path.resolve(root, s))));
-            const parsed = { mtimeMs, symbols: parseAsmSymbols(text), program, sources };
+            const symbols = parseAsmSymbols(text);
+            // the parameters' types are in the variables dump beside it, if the extension made the build
+            try {
+                addParameters(symbols, parseVarsDump(fs.readFileSync(file.replace(/\.asm$/i, '.p8vars'), 'utf8')));
+            } catch {
+                // no dump: no parameters
+            }
+            // the program's own files are relative to its main file's folder; the library's stay as they are
+            for (const symbol of symbols.values())
+                if (symbol.source && !symbol.source.file.startsWith(libraryPrefix))
+                    symbol.source = { ...symbol.source, file: path.resolve(root, symbol.source.file) };
+            const parsed = { mtimeMs, symbols, program, sources };
             this.parsed.set(file, parsed);
             return parsed;
         } catch {
@@ -126,6 +147,45 @@ export class SymbolIndex implements vscode.Disposable {
         return [...files].map(([f, background]) => this.read(f, background))
             .filter((p): p is Parsed => !!p && p.symbols.size > 0)
             .sort((a, b) => b.mtimeMs - a.mtimeMs);
+    }
+
+    /**
+     * Where a symbol is declared, as a file here and a line (from 1): the program's own files as they are, the
+     * library's in the folder prog8c -libdump wrote. Undefined if that can't be found.
+     */
+    async location(symbol: AsmSymbol): Promise<{ file: string; line: number } | undefined> {
+        if (!symbol.source)
+            return undefined;
+        let file = symbol.source.file;
+        if (file.startsWith(libraryPrefix)) {
+            const folder = await this.libraryFolder();
+            if (!folder)
+                return undefined;
+            // -libdump writes it as prog8lib-<version>/...
+            const dumped = fs.readdirSync(folder).find(f => f.startsWith('prog8lib'));
+            if (!dumped)
+                return undefined;
+            file = path.join(folder, dumped, ...file.slice(libraryPrefix.length).split('/'));
+        }
+        return fs.existsSync(file) ? { file, line: symbol.source.line } : undefined;
+    }
+
+    /** The help a symbol's comments give in its source, or undefined if the source can't be read. */
+    async help(symbol: AsmSymbol): Promise<string[] | undefined> {
+        const at = await this.location(symbol);
+        if (!at)
+            return undefined;
+        try {
+            const mtimeMs = fs.statSync(at.file).mtimeMs;
+            let text = this.texts.get(at.file);
+            if (text?.mtimeMs !== mtimeMs) {
+                text = { mtimeMs, lines: fs.readFileSync(at.file, 'utf8').split(/\r?\n/) };
+                this.texts.set(at.file, text);
+            }
+            return helpAt(text.lines, at.line);
+        } catch {
+            return undefined;
+        }
     }
 
     /** The main files of the programs that use a source file, from their builds. */

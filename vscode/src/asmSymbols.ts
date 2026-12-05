@@ -1,20 +1,30 @@
-// The memory-mapped variables (&ubyte VERA_CTRL = $9F25) and ROM routines (extsub $FFD2 = CHROUT(...)) a build
-// declares, read from the .asm Prog8 writes, for hovers and the X16 Reference's Ctrl+F1. Prog8 has already worked out
-// the addresses there, and its "; source:" comments carry each declaration. No vscode dependency, so it can be tested
-// on its own.
+// The memory-mapped variables (&ubyte VERA_CTRL = $9F25), ROM routines (extsub $FFD2 = CHROUT(...)) and subroutines
+// (sub, asmsub) a build declares, read from the .asm Prog8 writes, for hovers, Go to Definition and the X16
+// Reference's Ctrl+F1. Prog8 has already worked out the addresses there, and its "; source:" comments carry each
+// declaration and where it is. No vscode dependency, so it can be tested on its own.
 
 export interface AsmSymbol {
     /** As the Prog8 source has it, with its block (and subroutine): cx16.VERA_CTRL, main.start.border. */
     name: string;
-    /** A memory-mapped variable, or a ROM routine. */
-    kind: 'memory' | 'routine';
-    address: number;
+    /**
+     * A memory-mapped variable, a ROM routine (extsub), a subroutine (sub, asmsub, inline sub), a variable (a
+     * subroutine's parameters too), or a constant.
+     */
+    kind: 'memory' | 'routine' | 'subroutine' | 'variable' | 'constant';
+    /** Where a memory-mapped variable or ROM routine is; undefined for the rest. */
+    address?: number;
+    /** A constant's value, as Prog8 worked it out (const ubyte X = WIDTH + 3 gives the sum). */
+    value?: number;
+    /** For a parameter, the subroutine it's a parameter of. */
+    parameterOf?: string;
     /** The ROM bank, for an extsub @bank. */
     bank?: number;
     /** The declaration as the source has it, without its comment. */
     declaration: string;
     /** The declaration's comment, if it has one. */
     comment?: string;
+    /** Where it's declared: the file as the build names it (main.p8, library:/prog8lib/cx16/syslib.p8), and the line. */
+    source?: { file: string; line: number };
 }
 
 /** Whether a file is Prog8's output, from its header. */
@@ -39,14 +49,61 @@ function unprefix(name: string): string {
     return name.replace(/^p8[a-z]_/, '');
 }
 
-/** A declaration's name and kind, or undefined if it isn't a memory-mapped variable or an extsub. */
+/** A declaration's name and kind, or undefined if it isn't a memory-mapped variable, an extsub or a subroutine. */
 function declared(declaration: string): { name: string; kind: AsmSymbol['kind'] } | undefined {
     if (declaration.startsWith('&')) {
         const m = /(\w+)\s*=/.exec(declaration);
         return m ? { name: m[1], kind: 'memory' } : undefined;
     }
-    const m = /^extsub\b[^=]*=\s*(\w+)\s*\(/.exec(declaration);
-    return m ? { name: m[1], kind: 'routine' } : undefined;
+    const extsub = /^extsub\b[^=]*=\s*(\w+)\s*\(/.exec(declaration);
+    if (extsub)
+        return { name: extsub[1], kind: 'routine' };
+    const sub = /^(?:inline\s+)?(?:asm)?sub\s+(\w+)\s*\(/.exec(declaration);
+    if (sub)
+        return { name: sub[1], kind: 'subroutine' };
+    const constant = new RegExp(String.raw`^const\s+${typePattern}\s+(\w+)\s*=`).exec(declaration);
+    if (constant)
+        return { name: constant[1], kind: 'constant' };
+    const variable = new RegExp(String.raw`^(?:@\w+\s+)*${typePattern}(?:\s+@\w+)*\s+([A-Za-z_]\w*)\s*(?:=|$)`).exec(declaration);
+    return variable ? { name: variable[1], kind: 'variable' } : undefined;
+}
+
+/** A Prog8 type in a declaration: ubyte, uword[4], str, ^^Point, ^^ubyte[]. Only these, so return total isn't one. */
+const typePattern = String.raw`(?:\^\^\w+|ubyte|byte|uword|word|long|float|bool|str)(?:\s*\[[^\]]*\])?`;
+
+/**
+ * The variables dump's types, by name (prog8c -dumpvars, kept as the .p8vars): every variable, a subroutine's
+ * parameters too, as "$29  uword  p8b_main.p8v_total" or "uword[] (split)  p8b_main.p8v_squares".
+ */
+export function parseVarsDump(text: string): Map<string, string> {
+    const types = new Map<string, string>();
+    for (const line of text.split(/\r?\n/)) {
+        const fields = line.trim().split('\t').map(f => f.trim()).filter(f => f);
+        if (fields.length < 2 || !/^[A-Za-z_][\w.]*$/.test(fields[fields.length - 1]))
+            continue;
+        const name = fields[fields.length - 1].split('.').map(unprefix).join('.');
+        const type = fields[fields.length - 2].replace(/\s*\(split\)$/, '').replace(/\bp8[a-z]_/g, '');
+        if (/^(\^\^)?[A-Za-z_][\w.]*(\[\])?$/.test(type))
+            types.set(name, type);
+    }
+    return types;
+}
+
+/**
+ * Adds the parameters of the subroutines a build declares, from the variables dump: they have no declaration of their
+ * own, so each gets its type and name (ubyte n), and the subroutine's place in the source.
+ */
+export function addParameters(symbols: Map<string, AsmSymbol>, types: Map<string, string>) {
+    for (const [name, type] of types) {
+        if (symbols.has(name))
+            continue;
+        const at = name.lastIndexOf('.');
+        const sub = symbols.get(name.slice(0, at));
+        const short = name.slice(at + 1);
+        const params = sub?.kind === 'subroutine' ? /\(([^)]*)\)/.exec(sub.declaration)?.[1] : undefined;
+        if (sub && params !== undefined && new RegExp(String.raw`\b${short}\b`).test(params))
+            symbols.set(name, { name, kind: 'variable', declaration: `${type} ${short}`, parameterOf: sub.name, source: sub.source });
+    }
 }
 
 /** A line split at its comment: the first ; that isn't in a string or character literal. */
@@ -69,11 +126,11 @@ export function splitComment(line: string): { code: string; comment?: string } {
     return { code: line.trimEnd() };
 }
 
-/** Every memory-mapped variable and extsub in a Prog8 .asm, by name. */
+/** Every memory-mapped variable, extsub, subroutine, variable and constant in a Prog8 .asm, by name. */
 export function parseAsmSymbols(text: string): Map<string, AsmSymbol> {
     const scope: string[] = [];
     const values = new Map<string, { address: number; bank?: number }>();
-    const declarations = new Map<string, { kind: AsmSymbol['kind']; declaration: string; comment?: string }>();
+    const declarations = new Map<string, { kind: AsmSymbol['kind']; declaration: string; comment?: string; source: AsmSymbol['source'] }>();
 
     for (const line of text.split(/\r?\n/)) {
         const proc = /^(\S+)\s+\.proc\b/.exec(line);
@@ -88,27 +145,35 @@ export function parseAsmSymbols(text: string): Map<string, AsmSymbol> {
         if (!scope.length)
             continue;
 
-        const value = /^\s+(\w+)\s*=\s*(\$[0-9a-fA-F]+|\d+)\s*(?:;\s*@bank\s+(\d+))?\s*$/.exec(line);
+        // a constant can be negative (MIN_BYTE = -$80) or a float (PI = 3.141592653589793)
+        const value = /^\s+(\w+)\s*=\s*(-?)(\$[0-9a-fA-F]+|\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)\s*(?:;\s*@bank\s+(\d+))?\s*$/.exec(line);
         if (value) {
-            const address = value[2].startsWith('$') ? parseInt(value[2].slice(1), 16) : parseInt(value[2], 10);
-            values.set([...scope, unprefix(value[1])].join('.'), { address, bank: value[3] === undefined ? undefined : parseInt(value[3], 10) });
+            const magnitude = value[3].startsWith('$') ? parseInt(value[3].slice(1), 16) : Number(value[3]);
+            const address = value[2] ? -magnitude : magnitude;
+            values.set([...scope, unprefix(value[1])].join('.'), { address, bank: value[4] === undefined ? undefined : parseInt(value[4], 10) });
             continue;
         }
 
-        const source = /^\s*; source: .*?:\d+ {2,}(.*)$/.exec(line);
+        const source = /^\s*; source: (.*?):(\d+) {2,}(.*)$/.exec(line);
         if (source) {
-            const { code, comment } = splitComment(source[1].trim());
+            const { code, comment } = splitComment(source[3].trim());
             const found = declared(code);
             if (found)
-                declarations.set([...scope, found.name].join('.'), { kind: found.kind, declaration: code, comment });
+                declarations.set([...scope, found.name].join('.'), {
+                    kind: found.kind, declaration: code, comment, source: { file: source[1], line: parseInt(source[2], 10) },
+                });
         }
     }
 
     const symbols = new Map<string, AsmSymbol>();
     for (const [name, d] of declarations) {
         const v = values.get(name);
-        if (v)
-            symbols.set(name, { name, kind: d.kind, address: v.address, bank: v.bank, declaration: d.declaration, comment: d.comment });
+        if (d.kind === 'subroutine' || d.kind === 'variable')
+            symbols.set(name, { name, kind: d.kind, declaration: d.declaration, comment: d.comment, source: d.source });
+        else if (d.kind === 'constant')
+            symbols.set(name, { name, kind: d.kind, value: v?.address, declaration: d.declaration, comment: d.comment, source: d.source });
+        else if (v)
+            symbols.set(name, { name, kind: d.kind, address: v.address, bank: v.bank, declaration: d.declaration, comment: d.comment, source: d.source });
     }
     return symbols;
 }
