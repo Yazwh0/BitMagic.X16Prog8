@@ -7,9 +7,14 @@ import { Compiler } from './compiler';
 import { LiveMonitor } from './live';
 import { ScreenPanel } from './screen';
 import { writeProject } from './template';
+import { SymbolIndex, pathKey } from './symbolIndex';
+import { BackgroundBuilder, BuildSettings } from './backgroundBuild';
+import { registerDocs } from './docs';
+import { registerHover } from './hover';
 
 let output: vscode.OutputChannel;
 let compiler: Compiler;
+let builder: BackgroundBuilder;
 
 export function activate(context: vscode.ExtensionContext) {
     output = vscode.window.createOutputChannel('X16 Prog8');
@@ -21,12 +26,16 @@ export function activate(context: vscode.ExtensionContext) {
 
     const live = new LiveMonitor();
     const screen = new ScreenPanel(output);
+    const backgroundFolder = path.join((context.storageUri ?? context.globalStorageUri).fsPath, 'background');
+    const symbols = new SymbolIndex(backgroundFolder);
 
     context.subscriptions.push(
         output,
         compiler,
         live,
         screen,
+        symbols,
+        registerHover(symbols),
         vscode.window.registerWebviewViewProvider(LiveMonitor.viewId, live),
         vscode.debug.registerDebugConfigurationProvider('prog8', new Prog8ConfigurationProvider(context)),
         vscode.debug.registerDebugConfigurationProvider('prog8', new DynamicConfigurationProvider(), vscode.DebugConfigurationProviderTriggerKind.Dynamic),
@@ -42,6 +51,13 @@ export function activate(context: vscode.ExtensionContext) {
                 compiler.settingsChanged().catch(err => output.appendLine(`Couldn't get the Prog8 version: ${err}`));
         }),
     );
+
+    // with the X16 Reference installed, Ctrl+F1 on a register or ROM routine opens its entry
+    registerDocs(context, symbols);
+
+    // compile when a file's saved, so hovers know new declarations (bitMagicX16Prog8.compileOnSave)
+    builder = new BackgroundBuilder(compiler, symbols, backgroundFolder, backgroundSettings);
+    context.subscriptions.push(builder);
 
     // say now if a tool a build needs is missing, rather than at the first F5; only in a Prog8 workspace
     // (it's activated by one, or by a .p8 file being opened)
@@ -84,6 +100,24 @@ async function compileFile(uri: vscode.Uri | undefined) {
 /** The setting's compiler arguments, then the launch configuration's. */
 function compilerArgs(fromConfig: string[] | undefined): string[] {
     return [...vscode.workspace.getConfiguration('bitMagicX16Prog8').get<string[]>('compilerArgs', []), ...(fromConfig ?? [])];
+}
+
+/**
+ * How F5 would compile a program, for its background build: with the settings, and a launch configuration for the
+ * program if there is one.
+ */
+function backgroundSettings(program: string): BuildSettings {
+    const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(program))?.uri.fsPath;
+    const configurations = vscode.workspace.getConfiguration('launch', folder ? vscode.Uri.file(folder) : undefined).get<any[]>('configurations', []);
+    const resolve = (p: string) => {
+        const substituted = p.replace(/\$\{workspaceFolder\}/g, folder ?? '');
+        return path.isAbsolute(substituted) || !folder ? substituted : path.join(folder, substituted);
+    };
+    const match = configurations.find(c => c?.type === 'prog8' && typeof c.program === 'string' && pathKey(resolve(c.program)) === pathKey(program));
+    return {
+        args: compilerArgs(Array.isArray(match?.compilerArgs) ? match.compilerArgs : undefined),
+        optimise: optimiseSetting(typeof match?.optimise === 'boolean' ? match.optimise : undefined),
+    };
 }
 
 function optimiseSetting(fromConfig: boolean | undefined): boolean {
@@ -153,7 +187,9 @@ class Prog8ConfigurationProvider implements vscode.DebugConfigurationProvider {
             prg = path.join(outputFolder, path.basename(program, path.extname(program)) + '.prg');
             if (p8.compile !== false) {
                 await vscode.workspace.saveAll(false);
-                const result = await compiler.compile(program, outputFolder, compilerArgs(p8.compilerArgs), optimiseSetting(p8.optimise));
+                // a build that's still current, or the one made when the files were saved, saves compiling again
+                await builder.waitFor(program);
+                const result = await compiler.compileIfChanged(program, outputFolder, compilerArgs(p8.compilerArgs), optimiseSetting(p8.optimise), builder.folderFor(program));
                 if (!result)
                     return undefined;
                 tools = result.tools;

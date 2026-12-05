@@ -10,6 +10,7 @@ Debug [Prog8](https://github.com/irmen/prog8) programs for the Commander X16 in 
 - **Stop on a BRK** at the Prog8 line it was on, with the call stack and variables as they were.
 - **The X16 Screen** tab shows the display and takes your typing, and the **X16 Prog8 Live** view shows where the program is and its block variables while it runs.
 - Compiler errors and warnings go in the Problems view.
+- **Hovers on registers and ROM routines** (`cx16.VERA_CTRL`, `cbm.CHROUT`) show their address, and with the X16 Reference installed `Ctrl+F1` opens their entry.
 - BitMagic's own views (memory, VERA layers, sprites, palette and the rest) work alongside, as they do for assembler.
 
 ## Getting started
@@ -18,7 +19,7 @@ You need Java 17 or later and the [64tass](https://sourceforge.net/projects/tass
 
 Open a folder with a `.p8` file and press F5, or use **Debug Prog8 File on the X16** from the editor's run button. Or run **X16 Prog8: Create X16 Prog8 Project** for a program to try it on; with no folder open, the Explorer has a button for it too.
 
-The extension compiles with `-target cx16 -noopt` (plus `-dumpvars` and `-asmlist`, which the debugger reads) into a `build` folder next to the program, then debugs the result.
+The extension compiles with `-target cx16 -noopt` (plus `-dumpvars` and `-asmlist`, which the debugger reads) into a `build` folder next to the program, then debugs the result. If nothing has changed since the last build, it starts straight away without compiling, and if the program was compiled in the background when you saved (`bitMagicX16Prog8.compileOnSave`), it uses that build rather than compiling again.
 
 ```json
 {
@@ -46,6 +47,12 @@ The extension compiles with `-target cx16 -noopt` (plus `-dumpvars` and `-asmlis
 | `romFile` | The ROM to use, if not BitMagic's. |
 | `sourceFolder` | Where to find sources the build's paths don't find. |
 
+## Registers and ROM routines
+
+Hovering over a memory-mapped variable or ROM routine shows its declaration and address: the library's (`cx16.VERA_CTRL`, `cbm.CHROUT`, `cx16.r0`) and your own (`&ubyte ctrl = $9F25`, `extsub $FFD2 = ...`). They come from Prog8's output: the extension compiles a program in the background when a main file is opened and whenever one of its files is saved, so a new declaration shows once you save. That takes a second or two, as Prog8 starts Java each time; the compiler's errors and warnings go in the Problems view as it does. The output goes in the extension's own storage, so it never touches the `build` folder or a running debug session. Turn it off with `bitMagicX16Prog8.compileOnSave`, and the hovers then come from your last build.
+
+With the [X16 Reference](https://marketplace.visualstudio.com/items?itemName=yazwh0.bitmagic-x16documentation) extension installed, the hover adds the entry for what's at that address in the X16 Programmer's Reference Guide, and `Ctrl+F1` opens it beside your code: `cbm.CHROUT` opens the KERNAL's CHROUT, `cx16.VERA_CTRL` VERA's CTRL register.
+
 ## Commands and settings
 
 | Command | |
@@ -67,6 +74,7 @@ The extension compiles with `-target cx16 -noopt` (plus `-dumpvars` and `-asmlis
 | `bitMagicX16Prog8.tass64Path` | 64tass (or its folder). If empty: `TASS64`, then the PATH. |
 | `bitMagicX16Prog8.compilerArgs` | prog8c arguments for every build, eg `["-srcdirs", "lib"]`. |
 | `bitMagicX16Prog8.optimise` | Let Prog8 optimise (default false). |
+| `bitMagicX16Prog8.compileOnSave` | Compile in the background when a file is saved, for hovers and the Problems view (default true). |
 | `bitMagicX16Prog8.stepIntoLibrary` | Step into the Prog8 library (default false). |
 | `bitMagicX16Prog8.showRunButtons` | Show the Debug and Run buttons in the editor title for Prog8 files (default true). |
 | `bitMagicX16Prog8.openScreen` | Open the X16 Screen tab when a program starts debugging (default true). |

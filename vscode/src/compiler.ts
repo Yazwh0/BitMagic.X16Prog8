@@ -8,6 +8,7 @@ import * as fs from 'fs';
 import * as https from 'https';
 import * as path from 'path';
 import { CompilerMessage, compilerArguments, compilerCommand, compilerMessages, parseCompilerOutput, varsFile } from './launch';
+import { buildKey, copyBuild, isCurrent, writeStamp } from './buildCache';
 import { Release, ToolCheck, ToolProblem, ToolSettings, checkTools, jarName, parseReleases, prog8Version, resolveVersion, supportedReleases, supportedText } from './tools';
 
 export interface Tools {
@@ -193,6 +194,7 @@ export class Compiler implements vscode.Disposable {
         if (!tools)
             return undefined;
 
+        const started = Date.now();
         fs.mkdirSync(outputFolder, { recursive: true });
         const cwd = path.dirname(source);
         const command = compilerCommand(tools.prog8c, tools.java, compilerArguments(path.basename(source), outputFolder, extra, optimise));
@@ -229,7 +231,86 @@ export class Compiler implements vscode.Disposable {
             return undefined;
         }
         fs.writeFileSync(path.join(outputFolder, stem + '.p8vars'), vars);
+        this.stamp(source, outputFolder, tools, extra, optimise, started);
         return { prg, tools };
+    }
+
+    /**
+     * For F5: the build in outputFolder if it's still current, or a current background build copied there, or
+     * else a compile. Returns undefined, having shown why, if compiling failed or a tool is missing.
+     */
+    async compileIfChanged(source: string, outputFolder: string, extra: string[], optimise: boolean, backgroundFolder: string): Promise<CompileResult | undefined> {
+        const tools = await this.quietTools();
+        if (tools) {
+            const key = Compiler.key(source, tools, extra, optimise);
+            const prg = path.join(outputFolder, path.basename(source, path.extname(source)) + '.prg');
+            if (isCurrent(source, outputFolder, key)) {
+                this.output.appendLine(`${path.basename(source)} hasn't changed since it was built: not compiling it again.`);
+                return { prg, tools };
+            }
+            if (isCurrent(source, backgroundFolder, key)) {
+                try {
+                    copyBuild(source, backgroundFolder, outputFolder);
+                    this.output.appendLine(`${path.basename(source)} was compiled when it was saved: using that build.`);
+                    return { prg, tools };
+                } catch (e: any) {
+                    this.output.appendLine(`Couldn't copy the build made when it was saved, so compiling: ${e.message ?? e}`);
+                }
+            }
+        }
+        return this.compile(source, outputFolder, extra, optimise);
+    }
+
+    /**
+     * Compiles a program for its symbols and messages, without a word if it can't: when a file's saved, into the
+     * extension's storage rather than the build folder a debug session reads. It's compiled the way F5 would, so F5
+     * can use it (compileIfChanged). Never downloads or asks for tools. Returns whether it compiled.
+     */
+    async compileInBackground(source: string, outputFolder: string, extra: string[], optimise: boolean): Promise<boolean> {
+        const tools = await this.quietTools();
+        if (!tools)
+            return false;
+
+        const started = Date.now();
+        fs.mkdirSync(outputFolder, { recursive: true });
+        const cwd = path.dirname(source);
+        const command = compilerCommand(tools.prog8c, tools.java, compilerArguments(path.basename(source), outputFolder, extra, optimise));
+        const result = await vscode.window.withProgress(
+            { location: vscode.ProgressLocation.Window, title: `Prog8: checking ${path.basename(source)}` },
+            () => run(command.exe, command.args, cwd, tools.tass64));
+        if (result.error)
+            return false;
+
+        this.show(parseCompilerOutput(compilerMessages(result.stdout, result.stderr)));
+        const stem = path.basename(source, path.extname(source));
+        const vars = varsFile(result.stdout, cwd);
+        if (result.code !== 0 || !vars || !fs.existsSync(path.join(outputFolder, stem + '.prg')))
+            return false;
+        fs.writeFileSync(path.join(outputFolder, stem + '.p8vars'), vars);
+        this.stamp(source, outputFolder, tools, extra, optimise, started);
+        return true;
+    }
+
+    /** The tools, if they're all there and good; undefined (without a word) if not. */
+    private async quietTools(): Promise<Tools | undefined> {
+        const check = await checkTools(await this.toolSettings());
+        if (!check.prog8c || !check.tass64 || check.problems.some(p => !p.warning && !p.info))
+            return undefined;
+        return { prog8c: check.prog8c, java: check.java, tass64: check.tass64 };
+    }
+
+    /** How a program's compiled: the compiler and its arguments, wherever the output goes. */
+    private static key(source: string, tools: Tools, extra: string[], optimise: boolean): string {
+        return buildKey(tools.prog8c, compilerArguments(path.basename(source), '', extra, optimise));
+    }
+
+    /** Records a build that's succeeded, so F5 can tell whether it's still current. */
+    private stamp(source: string, outputFolder: string, tools: Tools, extra: string[], optimise: boolean, started: number) {
+        try {
+            writeStamp(source, outputFolder, Compiler.key(source, tools, extra, optimise), started);
+        } catch (e: any) {
+            this.output.appendLine(`Couldn't record the build, so the next one compiles again: ${e.message ?? e}`);
+        }
     }
 
     private show(messages: CompilerMessage[]) {

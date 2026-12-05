@@ -35,6 +35,9 @@
         "workspaceContains:**/*.p8"
     ],
     "contributes": {
+        "bitMagicX16Documentation.languages": [
+            "prog8"
+        ],
         "views": {
             "debug": [
                 {
@@ -210,6 +213,11 @@
                     "type": "boolean",
                     "default": false,
                     "description": "Let Prog8 optimise. Off by default: optimised code inlines subroutines and loses lines, so it is harder to follow."
+                },
+                "bitMagicX16Prog8.compileOnSave": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Compile a program in the background when one of its files is saved (and a main file when it is opened and has not been built yet), so hovers know new declarations and the compiler's errors show in the Problems view. The output goes in the extension's own storage, not the build folder, and F5 uses it rather than compiling again."
                 },
                 "bitMagicX16Prog8.stepIntoLibrary": {
                     "type": "boolean",
