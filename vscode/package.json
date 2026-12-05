@@ -2,7 +2,7 @@
     "name": "bitmagic-x16prog8",
     "displayName": "BitMagic X16 Prog8",
     "description": "Debug Prog8 programs on the Commander X16: breakpoints on Prog8 lines, stepping, the call stack, and variables with their real types. Built on the BitMagic X16 debugger.",
-    "version": "0.1.5",
+    "version": "0.1.6",
     "publisher": "yazwh0",
     "icon": "icon.png",
     "license": "GPL-3.0-or-later",
