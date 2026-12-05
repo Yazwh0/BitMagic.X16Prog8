@@ -52,6 +52,15 @@ export const launchJson = `{
 }
 `;
 
+/** VSCode offers to install these when the project is opened without them: this extension, and the X16 docs. */
+export const extensionsJson = `{
+    "recommendations": [
+        "yazwh0.bitmagic-x16prog8",
+        "yazwh0.bitmagic-x16documentation"
+    ]
+}
+`;
+
 /** The build output (the .prg, .asm, listings and the debugger's files) is made again on each build. */
 export const gitignore = `# made by the build: the .prg, the .asm and listings, and the files the debugger reads
 build/
@@ -62,6 +71,7 @@ export function writeProject(folder: string): { written: string[]; skipped: stri
     const files: [string, string][] = [
         ['main.p8', mainP8],
         [path.join('.vscode', 'launch.json'), launchJson],
+        [path.join('.vscode', 'extensions.json'), extensionsJson],
         ['.gitignore', gitignore],
     ];
 

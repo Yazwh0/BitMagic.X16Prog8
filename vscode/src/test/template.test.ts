@@ -9,13 +9,15 @@ test('writes main.p8, a launch.json and a .gitignore', () => {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'x16prog8-'));
     const { written, skipped } = writeProject(folder);
 
-    assert.deepEqual(written, ['main.p8', path.join('.vscode', 'launch.json'), '.gitignore']);
+    assert.deepEqual(written, ['main.p8', path.join('.vscode', 'launch.json'), path.join('.vscode', 'extensions.json'), '.gitignore']);
     assert.match(fs.readFileSync(path.join(folder, '.gitignore'), 'utf8'), /^build\/$/m);
     assert.deepEqual(skipped, []);
     assert.match(fs.readFileSync(path.join(folder, 'main.p8'), 'utf8'), /sub start\(\)/);
     const launch = JSON.parse(fs.readFileSync(path.join(folder, '.vscode', 'launch.json'), 'utf8'));
     assert.equal(launch.configurations[0].type, 'prog8');
     assert.equal(launch.configurations[0].program, '${workspaceFolder}/main.p8');
+    const extensions = JSON.parse(fs.readFileSync(path.join(folder, '.vscode', 'extensions.json'), 'utf8'));
+    assert.deepEqual(extensions.recommendations, ['yazwh0.bitmagic-x16prog8', 'yazwh0.bitmagic-x16documentation']);
 });
 
 test('leaves files that are already there', () => {
@@ -24,6 +26,6 @@ test('leaves files that are already there', () => {
 
     const { written, skipped } = writeProject(folder);
     assert.deepEqual(skipped, ['main.p8']);
-    assert.deepEqual(written, [path.join('.vscode', 'launch.json'), '.gitignore']);
+    assert.deepEqual(written, [path.join('.vscode', 'launch.json'), path.join('.vscode', 'extensions.json'), '.gitignore']);
     assert.equal(fs.readFileSync(path.join(folder, 'main.p8'), 'utf8'), 'mine');
 });
