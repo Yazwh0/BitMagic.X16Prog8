@@ -2,11 +2,13 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as crypto from 'crypto';
-import { Prog8LaunchConfiguration, bitMagicConfiguration, buildProject, debugModeAssembly, isSource, outputFolderFor, parseJsonWithComments } from './launch';
+import { Prog8LaunchConfiguration, bitMagicConfiguration, buildProject, debugModeAssembly, isSource, outputFolderFor } from './launch';
+import { ProjectFile, SettingDefaults, findProjectFile, projectFileName, readProjectFile, resolveConfiguration } from './projectFile';
 import { Compiler } from './compiler';
 import { LiveMonitor } from './live';
 import { ScreenPanel } from './screen';
-import { writeProject } from './template';
+import { projectFile, writeProject } from './template';
+import { registerProjectEditor } from './projectEditor/projectEditor';
 import { SymbolIndex, pathKey } from './symbolIndex';
 import { BackgroundBuilder, BuildSettings } from './backgroundBuild';
 import { registerDocs } from './docs';
@@ -47,6 +49,15 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.commands.registerCommand('x16prog8.createProject', createProject),
         vscode.commands.registerCommand('x16prog8.checkTools', () => compiler.checkCommand()),
         vscode.commands.registerCommand('x16prog8.chooseVersion', () => compiler.chooseVersion()),
+        registerProjectEditor(context, {
+            viewType: 'x16prog8.projectEditor',
+            fileName: projectFileName,
+            schema: 'prog8Project.schema.json',
+            title: 'Prog8 Project Settings',
+            openSettingsCommand: 'x16prog8.openProjectSettings',
+            openJsonCommand: 'x16prog8.openProjectJson',
+            createProject: createProjectFile,
+        }),
         vscode.workspace.onDidChangeConfiguration(e => {
             if (e.affectsConfiguration('bitMagicX16Prog8.prog8Version') || e.affectsConfiguration('bitMagicX16Prog8.prog8VersionOther'))
                 compiler.settingsChanged().catch(err => output.appendLine(`Couldn't get the Prog8 version: ${err}`));
@@ -92,20 +103,40 @@ async function compileFile(uri: vscode.Uri | undefined) {
         return;
 
     await vscode.workspace.saveAll(false);
-    const folder = outputFolderFor(file.fsPath);
-    const result = await compiler.compile(file.fsPath, folder, compilerArgs([]), optimiseSetting(undefined));
+    const settings = resolveConfiguration({ program: file.fsPath }, projectFor(file.fsPath), settingDefaults(), p => p);
+    const folder = outputFolderFor(file.fsPath, settings.outputFolder);
+    const result = await compiler.compile(file.fsPath, folder, settings.compilerArgs ?? [], settings.optimise ?? false);
     if (result)
         vscode.window.setStatusBarMessage(`Prog8: built ${path.relative(path.dirname(file.fsPath), result.prg)}`, 5000);
 }
 
-/** The setting's compiler arguments, then the launch configuration's. */
-function compilerArgs(fromConfig: string[] | undefined): string[] {
-    return [...vscode.workspace.getConfiguration('bitMagicX16Prog8').get<string[]>('compilerArgs', []), ...(fromConfig ?? [])];
+/** The VSCode settings, for a launch without a project file. */
+function settingDefaults(): SettingDefaults {
+    const c = vscode.workspace.getConfiguration('bitMagicX16Prog8');
+    return {
+        compilerArgs: c.get<string[]>('compilerArgs', []),
+        optimise: c.get<boolean>('optimise', false),
+        stepIntoLibrary: c.get<boolean>('stepIntoLibrary', false),
+    };
+}
+
+/** The prog8.bitmagic.json a file is in: in its folder or one above, within its workspace folder. */
+function projectFor(file: string): ProjectFile | undefined {
+    const root = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(file))?.uri.fsPath;
+    const found = findProjectFile(path.dirname(file), root);
+    if (!found)
+        return undefined;
+    try {
+        return readProjectFile(found);
+    } catch (e: any) {
+        output.appendLine(`Couldn't read ${found}: ${e.message}`);
+        return undefined;
+    }
 }
 
 /**
- * How F5 would compile a program, for its background build: with the settings, and a launch configuration for the
- * program if there is one.
+ * How F5 would compile a program, for its background build: with its project file or the settings, and a launch
+ * configuration for the program if there is one.
  */
 function backgroundSettings(program: string): BuildSettings {
     const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(program))?.uri.fsPath;
@@ -115,14 +146,42 @@ function backgroundSettings(program: string): BuildSettings {
         return path.isAbsolute(substituted) || !folder ? substituted : path.join(folder, substituted);
     };
     const match = configurations.find(c => c?.type === 'prog8' && typeof c.program === 'string' && pathKey(resolve(c.program)) === pathKey(program));
-    return {
-        args: compilerArgs(Array.isArray(match?.compilerArgs) ? match.compilerArgs : undefined),
-        optimise: optimiseSetting(typeof match?.optimise === 'boolean' ? match.optimise : undefined),
-    };
+    const settings = resolveConfiguration({
+        compilerArgs: Array.isArray(match?.compilerArgs) ? match.compilerArgs : undefined,
+        optimise: typeof match?.optimise === 'boolean' ? match.optimise : undefined,
+    }, projectFor(program), settingDefaults(), resolve);
+    return { args: settings.compilerArgs ?? [], optimise: settings.optimise ?? false };
 }
 
-function optimiseSetting(fromConfig: boolean | undefined): boolean {
-    return fromConfig ?? vscode.workspace.getConfiguration('bitMagicX16Prog8').get<boolean>('optimise', false);
+/**
+ * Offers to create a prog8.bitmagic.json in the workspace folder, for the Prog8 file that's open (or main.p8, or the
+ * only .p8 there is). Returns it if it was made.
+ */
+async function createProjectFile(): Promise<vscode.Uri | undefined> {
+    const active = vscode.window.activeTextEditor?.document.uri;
+    const folder = (active && vscode.workspace.getWorkspaceFolder(active)) ?? vscode.workspace.workspaceFolders?.[0];
+    if (!folder) {
+        vscode.window.showInformationMessage(`Open a folder to create a ${projectFileName} in.`);
+        return undefined;
+    }
+
+    let source = active && isSource(active.fsPath) ? path.relative(folder.uri.fsPath, active.fsPath) : undefined;
+    if (!source) {
+        const found = await vscode.workspace.findFiles(new vscode.RelativePattern(folder, '**/*.p8'), '**/{node_modules,build}/**', 50);
+        const main = found.find(f => path.basename(f.fsPath).toLowerCase() === 'main.p8');
+        const only = found.length === 1 ? found[0] : undefined;
+        source = (main ?? only) ? path.relative(folder.uri.fsPath, (main ?? only)!.fsPath) : 'main.p8';
+    }
+
+    const create = 'Create';
+    const answer = await vscode.window.showInformationMessage(
+        `There's no ${projectFileName} in the workspace. Create one in ${folder.name}, for ${source}?`, create);
+    if (answer !== create)
+        return undefined;
+
+    const file = vscode.Uri.joinPath(folder.uri, projectFileName);
+    await vscode.workspace.fs.writeFile(file, Buffer.from(projectFile(source)));
+    return file;
 }
 
 /** Writes a starter project into a folder the user picks, then opens it. */
@@ -157,40 +216,73 @@ class Prog8ConfigurationProvider implements vscode.DebugConfigurationProvider {
     constructor(private readonly context: vscode.ExtensionContext) {
     }
 
-    resolveDebugConfiguration(_folder: vscode.WorkspaceFolder | undefined, config: vscode.DebugConfiguration): vscode.DebugConfiguration | undefined {
-        // F5 with no launch.json, from a Prog8 file: debug it
+    resolveDebugConfiguration(folder: vscode.WorkspaceFolder | undefined, config: vscode.DebugConfiguration): vscode.DebugConfiguration | undefined {
+        // F5 with no launch.json: the Prog8 file that's open (with its project file, if it has one), or the
+        // workspace's project
         if (!config.type && !config.request && !config.name) {
             const editor = vscode.window.activeTextEditor;
-            if (!editor || !isSource(editor.document.fileName))
-                return config;
-            return { type: 'prog8', request: 'launch', name: 'Debug Prog8 on the X16', program: editor.document.fileName };
+            if (editor && isSource(editor.document.fileName))
+                return { type: 'prog8', request: 'launch', name: 'Debug Prog8 on the X16', program: editor.document.fileName };
+
+            const root = folder?.uri.fsPath ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+            const project = root ? path.join(root, projectFileName) : undefined;
+            if (project && fs.existsSync(project))
+                return { type: 'prog8', request: 'launch', name: 'Debug Prog8 on the X16', project };
+            return config;
         }
         return config;
     }
 
     async resolveDebugConfigurationWithSubstitutedVariables(folder: vscode.WorkspaceFolder | undefined, config: vscode.DebugConfiguration): Promise<vscode.DebugConfiguration | undefined> {
-        const p8 = config as vscode.DebugConfiguration & Prog8LaunchConfiguration;
+        const launch = config as vscode.DebugConfiguration & Prog8LaunchConfiguration;
 
-        if (!p8.program || !fs.existsSync(p8.program)) {
-            vscode.window.showErrorMessage(`X16 Prog8: the program '${p8.program ?? ''}' doesn't exist.`);
+        const workspaceFolder = folder?.uri.fsPath
+            ?? (launch.program ? path.dirname(launch.program) : launch.project ? path.dirname(launch.project) : undefined);
+        if (!workspaceFolder) {
+            vscode.window.showErrorMessage(`X16 Prog8: there's nothing to debug. Give the launch configuration a program, or a project (a ${projectFileName}).`);
             return undefined;
         }
-
-        const workspaceFolder = folder?.uri.fsPath ?? path.dirname(p8.program);
         const resolve = (p: string) => path.isAbsolute(p) ? p : path.join(workspaceFolder, p);
-        const program = resolve(p8.program);
+
+        // the project: the one the configuration names (a prog8.bitmagic.json, or a BitMagic project.json for the
+        // machine only), or the program's prog8.bitmagic.json
+        const projectPath = launch.project
+            ? resolve(launch.project)
+            : findProjectFile(launch.program ? path.dirname(resolve(launch.program)) : workspaceFolder, folder?.uri.fsPath);
+        let project: ProjectFile | undefined;
+        if (projectPath) {
+            try {
+                project = readProjectFile(projectPath);
+            } catch (e: any) {
+                vscode.window.showErrorMessage(`X16 Prog8: couldn't read '${projectPath}': ${e.message}`);
+                return undefined;
+            }
+        }
+
+        const p8 = resolveConfiguration(launch, project, settingDefaults(), resolve);
+        if (!p8.program) {
+            vscode.window.showErrorMessage(project
+                ? `X16 Prog8: '${project.file}' doesn't say what to debug: set debugMode.settings.source to the Prog8 file.`
+                : 'X16 Prog8: the launch configuration has no program.');
+            return undefined;
+        }
+        if (!fs.existsSync(p8.program)) {
+            vscode.window.showErrorMessage(`X16 Prog8: the program '${p8.program}' doesn't exist.`);
+            return undefined;
+        }
+        const program = p8.program;
 
         // Prog8 source is compiled first; a .prg is used as it is, with the files the build left next to it
         let prg = program;
         let tools = undefined;
         if (isSource(program)) {
-            const outputFolder = outputFolderFor(program, p8.outputFolder ? resolve(p8.outputFolder) : undefined);
+            const outputFolder = outputFolderFor(program, p8.outputFolder);
             prg = path.join(outputFolder, path.basename(program, path.extname(program)) + '.prg');
             if (p8.compile !== false) {
                 await vscode.workspace.saveAll(false);
                 // a build that's still current, or the one made when the files were saved, saves compiling again
                 await builder.waitFor(program);
-                const result = await compiler.compileIfChanged(program, outputFolder, compilerArgs(p8.compilerArgs), optimiseSetting(p8.optimise), builder.folderFor(program));
+                const result = await compiler.compileIfChanged(program, outputFolder, p8.compilerArgs ?? [], p8.optimise ?? false, builder.folderFor(program));
                 if (!result)
                     return undefined;
                 tools = result.tools;
@@ -216,36 +308,14 @@ class Prog8ConfigurationProvider implements vscode.DebugConfigurationProvider {
             return undefined;
         }
 
-        let baseProject: any;
-        let projectFolder: string | undefined;
-        if (p8.project) {
-            const projectPath = resolve(p8.project);
-            try {
-                baseProject = parseJsonWithComments(fs.readFileSync(projectPath, 'utf8'));
-                projectFolder = path.dirname(projectPath);
-            } catch (e: any) {
-                vscode.window.showErrorMessage(`X16 Prog8: couldn't read '${projectPath}': ${e.message}`);
-                return undefined;
-            }
-        }
-
-        const stepIntoLibrary = p8.stepIntoLibrary ?? vscode.workspace.getConfiguration('bitMagicX16Prog8').get<boolean>('stepIntoLibrary', false);
-        const project = buildProject(
-            {
-                ...p8,
-                program,
-                stepIntoLibrary,
-                romFile: p8.romFile ? resolve(p8.romFile) : undefined,
-                sourceFolder: p8.sourceFolder ? resolve(p8.sourceFolder) : undefined,
-            },
-            prg, assembly, { libraryFolder, tass64: tools?.tass64 }, baseProject, projectFolder);
+        const x16Project = buildProject(p8, prg, assembly, { libraryFolder, tass64: tools?.tass64 }, project?.project, project?.folder);
 
         // the project goes in the extension's storage, named for the program so each has its own
         const storage = (this.context.storageUri ?? this.context.globalStorageUri).fsPath;
         fs.mkdirSync(storage, { recursive: true });
         const hash = crypto.createHash('sha1').update(path.resolve(program).toLowerCase()).digest('hex').slice(0, 12);
         const projectFile = path.join(storage, `${path.basename(program, path.extname(program))}-${hash}.json`);
-        fs.writeFileSync(projectFile, JSON.stringify(project, null, 4));
+        fs.writeFileSync(projectFile, JSON.stringify(x16Project, null, 4));
 
         output.appendLine(`Debugging ${prg} (project ${projectFile})`);
 

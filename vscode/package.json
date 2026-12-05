@@ -32,7 +32,8 @@
         "onDebugDynamicConfigurations:prog8",
         "onDebugInitialConfigurations",
         "onLanguage:prog8",
-        "workspaceContains:**/*.p8"
+        "workspaceContains:**/*.p8",
+        "workspaceContains:**/prog8.bitmagic.json"
     ],
     "contributes": {
         "bitMagicX16Documentation.languages": [
@@ -91,6 +92,30 @@
                 "command": "x16prog8.chooseVersion",
                 "title": "Choose Prog8 Version",
                 "category": "X16 Prog8"
+            },
+            {
+                "command": "x16prog8.openProjectSettings",
+                "title": "Open Project Settings",
+                "category": "X16 Prog8",
+                "icon": "$(settings-gear)"
+            },
+            {
+                "command": "x16prog8.openProjectJson",
+                "title": "Open Project Settings as JSON",
+                "category": "X16 Prog8",
+                "icon": "$(json)"
+            }
+        ],
+        "customEditors": [
+            {
+                "viewType": "x16prog8.projectEditor",
+                "displayName": "X16 Prog8 Project Settings",
+                "selector": [
+                    {
+                        "filenamePattern": "**/prog8.bitmagic.json"
+                    }
+                ],
+                "priority": "default"
             }
         ],
         "viewsWelcome": [
@@ -101,6 +126,25 @@
             }
         ],
         "menus": {
+            "editor/title": [
+                {
+                    "command": "x16prog8.openProjectJson",
+                    "group": "navigation",
+                    "when": "activeCustomEditorId == x16prog8.projectEditor"
+                },
+                {
+                    "command": "x16prog8.openProjectSettings",
+                    "group": "navigation",
+                    "when": "resourceFilename == prog8.bitmagic.json && !activeCustomEditorId"
+                }
+            ],
+            "explorer/context": [
+                {
+                    "command": "x16prog8.openProjectSettings",
+                    "group": "navigation",
+                    "when": "resourceFilename == prog8.bitmagic.json"
+                }
+            ],
             "editor/title/run": [
                 {
                     "command": "x16prog8.debugFile",
@@ -125,6 +169,10 @@
                 {
                     "command": "x16prog8.compileFile",
                     "when": "resourceExtname == .p8"
+                },
+                {
+                    "command": "x16prog8.openProjectJson",
+                    "when": "activeCustomEditorId == x16prog8.projectEditor"
                 }
             ]
         },
@@ -207,12 +255,12 @@
                         "type": "string"
                     },
                     "default": [],
-                    "description": "Extra arguments for prog8c, eg [\"-srcdirs\", \"lib\"]. -target cx16, -dumpvars and -asmlist are always passed, and -noopt unless bitMagicX16Prog8.optimise is on."
+                    "description": "Extra arguments for prog8c, eg [\"-srcdirs\", \"lib\"]. -target cx16, -dumpvars and -asmlist are always passed, and -noopt unless bitMagicX16Prog8.optimise is on. For programs without a prog8.bitmagic.json: a project's own compilerArgs are used instead."
                 },
                 "bitMagicX16Prog8.optimise": {
                     "type": "boolean",
                     "default": false,
-                    "description": "Let Prog8 optimise. Off by default: optimised code inlines subroutines and loses lines, so it is harder to follow."
+                    "description": "Let Prog8 optimise. Off by default: optimised code inlines subroutines and loses lines, so it is harder to follow. For programs without a prog8.bitmagic.json: a project's own optimise is used instead."
                 },
                 "bitMagicX16Prog8.compileOnSave": {
                     "type": "boolean",
@@ -222,7 +270,7 @@
                 "bitMagicX16Prog8.stepIntoLibrary": {
                     "type": "boolean",
                     "default": false,
-                    "description": "Step into the Prog8 library (txt, floats and so on) rather than running through it."
+                    "description": "Step into the Prog8 library (txt, floats and so on) rather than running through it. For programs without a prog8.bitmagic.json: a project's own stepIntoLibrary is used instead."
                 },
                 "bitMagicX16Prog8.showRunButtons": {
                     "type": "boolean",
@@ -250,13 +298,10 @@
                 ],
                 "configurationAttributes": {
                     "launch": {
-                        "required": [
-                            "program"
-                        ],
                         "properties": {
                             "program": {
                                 "type": "string",
-                                "description": "The Prog8 file to compile and debug, or a .prg the extension built before (with its .asm, .vice-mon-list and .p8vars next to it).",
+                                "description": "The Prog8 file to compile and debug, or a .prg the extension built before (with its .asm, .vice-mon-list and .p8vars next to it). The project's source if not given.",
                                 "default": "${file}"
                             },
                             "compile": {
@@ -269,7 +314,7 @@
                                 "items": {
                                     "type": "string"
                                 },
-                                "description": "Extra arguments for prog8c, added to the bitMagicX16Prog8.compilerArgs setting."
+                                "description": "Extra arguments for prog8c, added to the project's compilerArgs (or, without a project, the bitMagicX16Prog8.compilerArgs setting)."
                             },
                             "outputFolder": {
                                 "type": "string",
@@ -277,7 +322,7 @@
                             },
                             "project": {
                                 "type": "string",
-                                "description": "A BitMagic project.json to take everything else from: ROM, SD card, window and so on. Its debugMode is set from this configuration."
+                                "description": "The project: a prog8.bitmagic.json, whose settings this configuration's override, or a BitMagic project.json to take the machine from (ROM, SD card, window and so on). If not given, the prog8.bitmagic.json in the program's folder or one above is used."
                             },
                             "stopOnEntry": {
                                 "type": "boolean",
@@ -317,11 +362,11 @@
                             },
                             "optimise": {
                                 "type": "boolean",
-                                "description": "Let Prog8 optimise (the bitMagicX16Prog8.optimise setting if not given)."
+                                "description": "Let Prog8 optimise (the project's optimise, or without a project the bitMagicX16Prog8.optimise setting, if not given)."
                             },
                             "stepIntoLibrary": {
                                 "type": "boolean",
-                                "description": "Step into the Prog8 library rather than running through it (the bitMagicX16Prog8.stepIntoLibrary setting if not given)."
+                                "description": "Step into the Prog8 library rather than running through it (the project's stepIntoLibrary, or without a project the bitMagicX16Prog8.stepIntoLibrary setting, if not given)."
                             },
                             "breakpointDirectives": {
                                 "type": "boolean",
@@ -379,6 +424,12 @@
                     ".p8"
                 ],
                 "configuration": "./language-configuration.json"
+            },
+            {
+                "id": "jsonc",
+                "filenames": [
+                    "prog8.bitmagic.json"
+                ]
             }
         ],
         "grammars": [
@@ -387,11 +438,17 @@
                 "scopeName": "source.prog8",
                 "path": "./syntaxes/prog8.tmLanguage.json"
             }
+        ],
+        "jsonValidation": [
+            {
+                "fileMatch": "prog8.bitmagic.json",
+                "url": "./prog8Project.schema.json"
+            }
         ]
     },
     "scripts": {
         "vscode:prepublish": "npm run compile && npm run debugmode",
-        "compile": "tsc -p ./",
+        "compile": "tsc -p ./ && tsc -p ./tsconfig.webview.json && node scripts/build-webview.js",
         "watch": "tsc -watch -p ./",
         "debugmode": "node scripts/copy-debugmode.js",
         "test": "node --test \"out/test/*.test.js\"",
@@ -401,6 +458,11 @@
     "devDependencies": {
         "@types/node": "^20.0.0",
         "@types/vscode": "^1.95.0",
+        "@vscode/codicons": "^0.0.46-24",
+        "esbuild": "^0.28.2",
         "typescript": "^5.6.0"
+    },
+    "dependencies": {
+        "jsonc-parser": "^3.3.1"
     }
 }

@@ -4,8 +4,8 @@
         {
             "type": "prog8",
             "request": "launch",
-            "name": "Debug main.p8 on the X16",
-            "program": "${workspaceFolder}/main.p8"
+            "name": "Debug on the X16",
+            "project": "${workspaceFolder}/prog8.bitmagic.json"
         }
     ]
 }

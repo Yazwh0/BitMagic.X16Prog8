@@ -7,6 +7,8 @@
 
   <ItemGroup>
     <PackageReference Include="MSTest" Version="4.0.2" />
+    <!-- reads settings as X16D gives them to the debugger -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
 
   <ItemGroup>
@@ -15,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\BitMagic.X16Prog8\BitMagic.X16Prog8.csproj" />
+    <ProjectReference Include="..\..\tools\BitMagic.X16Prog8.SchemaGenerator\BitMagic.X16Prog8.SchemaGenerator.csproj" />
   </ItemGroup>
 
   <Import Project="..\TestPrograms.targets" />

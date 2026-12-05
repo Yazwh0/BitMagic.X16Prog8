@@ -4,6 +4,7 @@ using BitMagic.X16Emulator;
 using BitMagic.X16Prog8.Build;
 using BitMagic.X16Prog8.Expressions;
 using BitMagic.X16Prog8.Memory;
+using BitMagic.X16Prog8.Settings;
 using BitMagic.X16Prog8.Values;
 using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
 using Newtonsoft.Json.Linq;
@@ -89,10 +90,10 @@ public sealed partial class Prog8DebugMode : IX16DebugMode
         _settings = settings?.ToObject<Prog8Settings>() ?? new Prog8Settings();
         _stopOnEntry = _settings.StopOnEntry;
 
-        if (string.IsNullOrWhiteSpace(_settings.Program))
-            throw new Exception("No program given: set 'program' to the .prg Prog8 built.");
+        var program = _settings.ProgramFile()
+            ?? throw new Exception("No program given: set 'source' to the Prog8 file, or 'program' to the .prg Prog8 built.");
 
-        var prgPath = Path.GetFullPath(_settings.Program, host.BasePath);
+        var prgPath = Path.GetFullPath(program, host.BasePath);
         if (!File.Exists(prgPath))
             throw new Exception($"Program '{prgPath}' not found.");
 

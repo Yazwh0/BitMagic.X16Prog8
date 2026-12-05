@@ -40,18 +40,28 @@ main {
 }
 `;
 
+/** What to debug, and how, is in prog8.bitmagic.json: the configuration only names it. */
 export const launchJson = `{
     "version": "0.2.0",
     "configurations": [
         {
             "type": "prog8",
             "request": "launch",
-            "name": "Debug main.p8 on the X16",
-            "program": "\${workspaceFolder}/main.p8"
+            "name": "Debug on the X16",
+            "project": "\${workspaceFolder}/prog8.bitmagic.json"
         }
     ]
 }
 `;
+
+/**
+ * A prog8.bitmagic.json for a program: the Prog8 debugger (named as a package, so X16D can run the project
+ * without the extension) and the source. Everything else is at its default, and the settings page adds the rest.
+ * @param source the main module, relative to the project file
+ */
+export function projectFile(source: string): string {
+    return JSON.stringify({ debugMode: { package: 'BitMagic.X16Prog8.Debugger', settings: { source: source.split(path.sep).join('/') } } }, null, 4) + '\n';
+}
 
 /** VSCode offers to install these when the project is opened without them: this extension, and the X16 docs. */
 export const extensionsJson = `{
@@ -71,6 +81,7 @@ build/
 export function writeProject(folder: string): { written: string[]; skipped: string[] } {
     const files: [string, string][] = [
         ['main.p8', mainP8],
+        ['prog8.bitmagic.json', projectFile('main.p8')],
         [path.join('.vscode', 'launch.json'), launchJson],
         [path.join('.vscode', 'extensions.json'), extensionsJson],
         ['.gitignore', gitignore],

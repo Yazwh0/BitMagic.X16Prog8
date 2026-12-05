@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Writes vscode/prog8Project.schema.json. See Program.cs. -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>BitMagic.X16Prog8.SchemaGenerator</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\BitMagic.X16Prog8\BitMagic.X16Prog8.csproj" />
+  </ItemGroup>
+
+</Project>

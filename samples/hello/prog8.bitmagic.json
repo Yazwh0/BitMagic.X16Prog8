@@ -1,0 +1,8 @@
+{
+    "debugMode": {
+        "package": "BitMagic.X16Prog8.Debugger",
+        "settings": {
+            "source": "main.p8"
+        }
+    }
+}

@@ -6,3 +6,5 @@ scripts/**
 tsconfig.json
 node_modules/**
 out/test/**
+!node_modules/jsonc-parser/**
+tsconfig.webview.json

@@ -8,5 +8,7 @@
         "rootDir": "src",
         "strict": true
     },
-    "include": ["src"]
+    "include": ["src"],
+    // the settings page's script runs in the webview: type checked by tsconfig.webview.json, bundled by scripts/build-webview.js
+    "exclude": ["src/projectEditor/projectEditor.webview.ts", "src/projectEditor/webview.d.ts"]
 }

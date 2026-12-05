@@ -3,7 +3,8 @@
 import * as path from 'path';
 
 export interface Prog8LaunchConfiguration {
-    program: string;
+    /** The .p8 or .prg; the project file's source if not given. */
+    program?: string;
     compile?: boolean;
     compilerArgs?: string[];
     optimise?: boolean;
