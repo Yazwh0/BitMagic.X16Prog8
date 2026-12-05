@@ -22,23 +22,43 @@ Open a folder with a `.p8` file and press F5, or use **Debug Prog8 File on the X
 
 The extension compiles with `-target cx16 -noopt` (plus `-dumpvars` and `-asmlist`, which the debugger reads) into a `build` folder next to the program, then debugs the result. If nothing has changed since the last build, it starts straight away without compiling, and if the program was compiled in the background when you saved (`bitMagicX16Prog8.compileOnSave`), it uses that build rather than compiling again.
 
+### The project file
+
+A project's settings go in `prog8.bitmagic.json`, next to its main Prog8 file, which opens in a settings page: what to build (`source`, `compilerArgs`, `optimise`), how to debug it (`stopOnEntry` and the rest below), and the X16 it runs on (the SD card's files, what memory starts as, the ROM). It's a BitMagic project file with the Prog8 settings in `debugMode.settings`:
+
+```json
+{
+    "debugMode": {
+        "package": "BitMagic.X16Prog8.Debugger",
+        "settings": { "source": "main.p8", "stopOnEntry": true }
+    },
+    "sdCardFiles": [ { "source": "data/*.bin" } ]
+}
+```
+
+*Create X16 Prog8 Project* writes one, and *Open Project Settings* offers to in a folder without one. With a project file, its settings are used instead of the `compilerArgs`, `optimise` and `stepIntoLibrary` settings, so the project builds the same anywhere.
+
+### launch.json
+
+With a project file, a configuration only needs to name it; its own settings win over the project's:
+
 ```json
 {
     "type": "prog8",
     "request": "launch",
-    "name": "Debug Prog8 on the X16",
-    "program": "${workspaceFolder}/main.p8"
+    "name": "Debug on the X16",
+    "project": "${workspaceFolder}/prog8.bitmagic.json"
 }
 ```
 
 | Option | |
 |---|---|
-| `program` | The Prog8 file to compile, or a `.prg` the extension built before. |
+| `program` | The Prog8 file to compile, or a `.prg` the extension built before. The project's `source` if not given. |
+| `project` | A `prog8.bitmagic.json`, or a BitMagic `project.json` to take only the ROM, SD card and so on from. The `prog8.bitmagic.json` in the program's folder or one above if not given. |
 | `compile` | Compile first (default true). |
-| `compilerArgs` | Extra prog8c arguments, added to the `bitMagicX16Prog8.compilerArgs` setting. |
-| `optimise` | Let Prog8 optimise (default the `bitMagicX16Prog8.optimise` setting, off). |
+| `compilerArgs` | Extra prog8c arguments, after the project's (or the `bitMagicX16Prog8.compilerArgs` setting's). |
+| `optimise` | Let Prog8 optimise (default the project's, or the `bitMagicX16Prog8.optimise` setting, off). |
 | `outputFolder` | Where the `.prg` and the rest go; `build` next to the program by default. |
-| `project` | A BitMagic `project.json` to take the ROM, SD card and so on from. |
 | `stopOnEntry` | Stop on `main.start`'s first line. |
 | `run` | Load the program at BASIC's READY and RUN it (default true). |
 | `onProgramEnd` | `ready` (default) or `terminate` when the program ends. |
@@ -68,12 +88,14 @@ With the [X16 Reference](https://marketplace.visualstudio.com/items?itemName=yaz
 | Show the X16 Screen | Open the X16 Screen tab. |
 | Choose Prog8 Version | Pick the Prog8 to build with from its GitHub releases, betas included. |
 | Check Tools (Java, 64tass, Prog8) | Say what was found and what's missing. The same check runs when a folder with `.p8` files opens. |
-| Create X16 Prog8 Project | Write a `main.p8`, `launch.json` and `.gitignore` into a folder, to try it on, and a `cspell.json` with Prog8's words (`ubyte`, `asmsub` and the rest) so Code Spell Checker doesn't flag them. Also in the Explorer when no folder is open. |
+| Create X16 Prog8 Project | Write a `main.p8`, its `prog8.bitmagic.json`, a `launch.json` and `.gitignore` into a folder, to try it on, and a `cspell.json` with Prog8's words (`ubyte`, `asmsub` and the rest) so Code Spell Checker doesn't flag them. Also in the Explorer when no folder is open. |
+| Open Project Settings | Open the project's `prog8.bitmagic.json` in its settings page, offering to create one if there isn't one. Also in the Explorer's menu on the file, and at the top of it when it's open as JSON. |
+| Open Project Settings as JSON | Open the project file as text, from its settings page. |
 
 | Setting | |
 |---|---|
 | `bitMagicX16Prog8.compilerPath` | A `prog8c-*-all.jar`, the folder it's in, or a `prog8c` launcher. If empty: `PROG8C`, a downloaded copy, `prog8c` on the PATH, or else the extension offers to download it. |
-| `bitMagicX16Prog8.prog8Version` | A dropdown of the Prog8 to build with, downloaded as soon as it's set: the tested 12.3.5, the latest release, the latest including betas, or a particular release. The debugger supports 12.3.1 and later, including the 14.0 betas. `compilerPath` wins if set. |
+| `bitMagicX16Prog8.prog8Version` | A dropdown of the Prog8 to build with, downloaded as soon as it's set: the tested 12.3.5, the latest release, the latest including betas, or a particular release. The debugger supports 12.3.1 and later, including 14.0. `compilerPath` wins if set. |
 | `bitMagicX16Prog8.prog8VersionOther` | The version to use when `prog8Version` is *Other*, typed in: eg a release newer than the extension. |
 | `bitMagicX16Prog8.javaPath` | Java (or a JDK folder). If empty: `JAVA_HOME`, the PATH, then the usual install folders. |
 | `bitMagicX16Prog8.tass64Path` | 64tass (or its folder). If empty: `TASS64`, then the PATH. |

@@ -10,11 +10,11 @@ export const jarName = `prog8c-${prog8Version}-all.jar`;
 /** Prog8 needs Java 17 or later. */
 export const minimumJava = 17;
 /**
- * The oldest Prog8 the debugger supports: 12.3.x and 14 (betas included) are. Older ones write the files it reads
+ * The oldest Prog8 the debugger supports: 12.3.x and 14 are. Older ones write the files it reads
  * differently, or (12.3.0 on Windows) fail on the library's own paths.
  */
 export const minimumSupported = [12, 3, 1];
-export const supportedText = '12.3.1 and later, including the 14.0 betas';
+export const supportedText = '12.3.1 and later, including 14.0';
 
 /** The numbers at the start of a version: 14.0-BETA4 is [14, 0], 12.3 is [12, 3]. */
 export function versionNumbers(version: string): number[] {
@@ -137,9 +137,14 @@ export function parseReleases(json: any[]): Release[] {
     return releases.sort((a, b) => b.published.localeCompare(a.published));
 }
 
-/** The releases the debugger supports, for the version picker. */
+/**
+ * The releases the debugger supports, for the version picker. A beta is left out once its release is out (14.0's
+ * betas once there's a 14.0), as the release replaces it.
+ */
 export function supportedReleases(releases: Release[]): Release[] {
-    return releases.filter(r => isSupported(r.version));
+    const supported = releases.filter(r => isSupported(r.version));
+    const stable = supported.filter(r => !r.prerelease).map(r => versionNumbers(r.version));
+    return supported.filter(r => !r.prerelease || !stable.some(s => compareVersions(s, versionNumbers(r.version)) >= 0));
 }
 
 /**

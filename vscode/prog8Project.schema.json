@@ -1,0 +1,556 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "BitMagic Prog8 project",
+  "description": "A Prog8 program for the Commander X16: how to build it, how to debug it, and the machine it runs on. A BitMagic project file, so X16D can run it too.",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "debugMode": {
+      "description": "The Prog8 debugger, and its settings: what to build and how to debug it.",
+      "x-category": "Debugger",
+      "x-flatten": true,
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "package": {
+          "description": "A NuGet package holding the debug mode, eg BitMagic.X16Basic.Debugger. It's downloaded once into a cache.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-category": "Debugger",
+          "examples": [
+            "BitMagic.X16Prog8.Debugger"
+          ]
+        },
+        "version": {
+          "description": "The package's version: exact, a range or float (eg 0.2.*), or left out for the latest release.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-category": "Debugger"
+        },
+        "assembly": {
+          "description": "Without a package, the assembly holding the debug mode (relative paths are from the project's base path), eg while developing one. With a package, the assembly's name in it.",
+          "x-editor": "file",
+          "x-fileFilter": [
+            "dll"
+          ],
+          "type": "string",
+          "default": "",
+          "x-category": "Debugger"
+        },
+        "settings": {
+          "description": "What the Prog8 debugger and the extension are told: the program, how to build it and how to debug it.",
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "source": {
+              "description": "The Prog8 file to compile: the main module, with main.start in it. Relative to the project's folder.",
+              "x-category": "Build",
+              "x-editor": "file",
+              "x-fileFilter": [
+                "p8"
+              ],
+              "type": "string"
+            },
+            "outputFolder": {
+              "description": "Where the .prg and the rest of the build go. A build folder next to the source if not given.",
+              "x-category": "Build",
+              "x-editor": "folder",
+              "type": "string",
+              "default": ""
+            },
+            "optimise": {
+              "description": "Let Prog8 optimise. Off, the build follows the source more closely: optimised code inlines subroutines and loses lines.",
+              "x-category": "Build",
+              "type": "boolean",
+              "default": false
+            },
+            "compilerArgs": {
+              "description": "Extra arguments for prog8c, eg -D NAME=VALUE.",
+              "x-category": "Build",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "program": {
+              "description": "The .prg to debug, with the .asm, .vice-mon-list and .p8vars the build made next to it. Worked out from the source and output folder if not given.",
+              "x-category": "Debugging",
+              "x-editor": "file",
+              "x-fileFilter": [
+                "prg"
+              ],
+              "type": "string",
+              "default": ""
+            },
+            "stopOnEntry": {
+              "description": "Stop on main.start's first line.",
+              "x-category": "Debugging",
+              "type": "boolean",
+              "default": false
+            },
+            "run": {
+              "description": "Load the program at BASIC's READY and RUN it. If off, it's debugged once something else runs it.",
+              "x-category": "Debugging",
+              "type": "boolean",
+              "default": true
+            },
+            "onProgramEnd": {
+              "description": "What happens when the program ends: carry on at BASIC's READY, or end the debug session.",
+              "x-category": "Debugging",
+              "type": "string",
+              "default": "ready",
+              "enum": [
+                "ready",
+                "terminate"
+              ]
+            },
+            "renderOnStop": {
+              "description": "Draw the whole screen when stopping, so output shows straight away rather than when the beam next gets to it.",
+              "x-category": "Debugging",
+              "type": "boolean",
+              "default": true
+            },
+            "stepIntoLibrary": {
+              "description": "Step into the Prog8 library's subroutines rather than running through them.",
+              "x-category": "Debugging",
+              "type": "boolean",
+              "default": false
+            },
+            "breakpointDirectives": {
+              "description": "Stop at %breakpoint in the program.",
+              "x-category": "Debugging",
+              "type": "boolean",
+              "default": true
+            },
+            "sourceFolder": {
+              "description": "Where to find sources the build's paths don't find (a program built elsewhere): by relative path, then by file name.",
+              "x-category": "Debugging",
+              "x-editor": "folder",
+              "type": "string",
+              "default": ""
+            }
+          },
+          "required": [
+            "source"
+          ],
+          "x-flatten": true
+        }
+      },
+      "required": [
+        "settings"
+      ]
+    },
+    "romFile": {
+      "description": "ROM file to use.",
+      "x-category": "ROM and Symbols",
+      "x-editor": "file",
+      "x-fileFilter": [
+        "bin"
+      ],
+      "type": "string",
+      "default": ""
+    },
+    "emulatorDirectory": {
+      "description": "Folder for the official X16 Emulator.\nThe rom.bin file from this directory will be used if not set by RomFile.\nSymbols for the ROM banks will also be loaded from here, using the names from RomBankNames + .sym extension.",
+      "x-category": "ROM and Symbols",
+      "x-editor": "folder",
+      "type": "string",
+      "default": ""
+    },
+    "symbols": {
+      "description": "List of files that can be imported for symbols.",
+      "x-category": "ROM and Symbols",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "symbols": {
+            "description": "File name.",
+            "x-editor": "file",
+            "x-fileFilter": [
+              "sym"
+            ],
+            "type": "string",
+            "default": ""
+          },
+          "romBank": {
+            "description": "ROM bank that the symbols are for. Omit if not a rombank file. If set any symbols in the ROM area will be discarded.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ramBank": {
+            "description": "RAM bank that the symbols are for. Omit if not a rambank file. If set any symbols in the RAM area will be discarded.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "filename": {
+            "description": "X16 Filename that the symbols are for. Omit if not a X16 binary.",
+            "type": "string",
+            "default": ""
+          },
+          "rangeDefinitions": {
+            "description": "Range of memory that is a jump table. Used to create extra symbols.",
+            "type": "array",
+            "default": [],
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "properties": {
+                "start": {
+                  "description": "Start address of the jump table, in hex, eg 0xfebd.",
+                  "x-editor": "address",
+                  "type": "string",
+                  "default": ""
+                },
+                "end": {
+                  "description": "End address of the jump table, in hex, eg 0xff80.",
+                  "x-editor": "address",
+                  "type": "string",
+                  "default": ""
+                },
+                "type": {
+                  "description": "Type of definition, supported : 'jumptable'",
+                  "examples": [
+                    "jumptable"
+                  ],
+                  "type": "string",
+                  "default": "jumptable"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "symbols"
+        ]
+      }
+    },
+    "romBankNames": {
+      "description": "Display names for the Rom banks.",
+      "x-category": "ROM and Symbols",
+      "type": "array",
+      "default": [
+        "Kernal",
+        "Keymap",
+        "Dos",
+        "Fat32",
+        "Basic",
+        "Monitor",
+        "Charset",
+        "Diag",
+        "Graph",
+        "Demo",
+        "Audio",
+        "Util",
+        "Bannex",
+        "X16Edit1",
+        "X16Edit2",
+        "Basload"
+      ],
+      "items": {
+        "type": "string"
+      }
+    },
+    "romBankSymbols": {
+      "description": "Symbol file for Rom banks, if set it overrides the default.",
+      "x-category": "ROM and Symbols",
+      "type": "array",
+      "default": [],
+      "items": {
+        "x-editor": "file",
+        "x-fileFilter": [
+          "sym"
+        ],
+        "type": "string"
+      }
+    },
+    "ramBankNames": {
+      "description": "Display names for the Ram banks.",
+      "x-category": "ROM and Symbols",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
+    "keyboardBuffer": {
+      "description": "Prefill the keyboard buffer with this data. 16bytes max, rest are discarded.",
+      "x-category": "Startup",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "integer",
+        "minimum": 0.0,
+        "maximum": 255.0
+      }
+    },
+    "mouseBuffer": {
+      "description": "Prefill the mouse buffer with this data. 8bytes max, rest are discarded.",
+      "x-category": "Startup",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "integer",
+        "minimum": 0.0,
+        "maximum": 255.0
+      }
+    },
+    "nvRam": {
+      "description": "RTC NvRam Data.",
+      "x-category": "Startup",
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "file": {
+          "description": "Filename to load into 0x00 -> 0x60 in the RTCs NVRAM.\n Not used if Data has values.",
+          "x-editor": "file",
+          "type": "string",
+          "default": ""
+        },
+        "data": {
+          "description": "Data to load into 0x00 -> 0x60 in the RTCs NVRAM.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "integer",
+            "minimum": 0.0,
+            "maximum": 255.0
+          }
+        },
+        "writeFile": {
+          "description": "Filename to store the RTCs NVRAM in. This will overwrite.",
+          "x-editor": "file",
+          "type": "string",
+          "default": ""
+        }
+      }
+    },
+    "sdCard": {
+      "description": "SD Card image to start with.",
+      "x-category": "SD Card",
+      "x-editor": "file",
+      "x-fileFilter": [
+        "bin",
+        "img",
+        "vhd",
+        "gz",
+        "zip"
+      ],
+      "type": "string",
+      "default": ""
+    },
+    "sdCardOutput": {
+      "description": "SD Card image to write. Can have .gz or .zip extensions if compressed.",
+      "x-category": "SD Card",
+      "x-editor": "file",
+      "x-fileFilter": [
+        "bin",
+        "img",
+        "vhd",
+        "gz",
+        "zip"
+      ],
+      "type": "string",
+      "default": ""
+    },
+    "sdCardFinalOutput": {
+      "description": "SD Card image to write once the emulation finishes. Can have .gz or .zip extensions if compressed.",
+      "x-category": "SD Card",
+      "x-editor": "file",
+      "x-fileFilter": [
+        "bin",
+        "img",
+        "vhd",
+        "gz",
+        "zip"
+      ],
+      "type": "string",
+      "default": ""
+    },
+    "sdCardFiles": {
+      "description": "Files to add to the root directory of the SDCard. Wildcards accepted.",
+      "x-category": "SD Card",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "source": {
+            "description": "File on the host to copy to the SD card. Wildcards accepted.",
+            "x-editor": "file",
+            "type": "string",
+            "default": ""
+          },
+          "dest": {
+            "description": "Folder on the SD card to copy to. The root if left out.",
+            "type": "string",
+            "default": ""
+          },
+          "allowOverwrite": {
+            "description": "Replace the file if it's already on the SD card.",
+            "type": "boolean",
+            "default": true
+          }
+        }
+      }
+    },
+    "cartridge": {
+      "description": "Cartridge file to load.",
+      "x-category": "Hardware",
+      "x-editor": "file",
+      "x-fileFilter": [
+        "crt",
+        "bin"
+      ],
+      "type": "string",
+      "default": ""
+    },
+    "memoryFillValue": {
+      "description": "Value to fill CPU RAM and VRAM with at startup.",
+      "x-category": "Startup",
+      "type": "integer",
+      "default": 0,
+      "minimum": 0.0,
+      "maximum": 255.0
+    },
+    "basePath": {
+      "description": "Base Path, should try to use this for all other paths.",
+      "x-category": "Program",
+      "x-editor": "folder",
+      "type": "string",
+      "default": ""
+    },
+    "breakpoints": {
+      "description": "Breakpoints to be set at system startup.",
+      "x-category": "Startup",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "integer"
+      }
+    },
+    "historySize": {
+      "description": "Size of the history buffer for the history view. Must be a power of 2.",
+      "x-category": "Debugging",
+      "type": "integer",
+      "default": 8388608
+    },
+    "windowScale": {
+      "description": "Multiplier to scale the display window.",
+      "x-category": "Display and Audio",
+      "type": "number",
+      "default": 1.0
+    },
+    "windowPosition": {
+      "description": "Screen position of the display window. If not set, the last position is used.",
+      "x-category": "Display and Audio",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "x": {
+          "description": "Left edge of the window's client area, in screen pixels.",
+          "type": "integer"
+        },
+        "y": {
+          "description": "Top edge of the window's client area, in screen pixels.",
+          "type": "integer"
+        }
+      }
+    },
+    "muteAudio": {
+      "description": "Don't play audio. Emulation is unaffected.",
+      "x-category": "Display and Audio",
+      "type": "boolean",
+      "default": false
+    },
+    "hotKeys": {
+      "description": "Let the emulator window use Ctrl+Menu key combinations: Ctrl+Menu+N presses the NMI button. Off by default, so every key goes to the X16.",
+      "x-category": "Display and Audio",
+      "type": "boolean",
+      "default": false
+    },
+    "romSource": {
+      "description": "Files to be loaded into ROM.",
+      "x-category": "ROM and Symbols",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "filename": {
+            "description": "File to load into ROM.",
+            "x-editor": "file",
+            "type": "string",
+            "default": ""
+          },
+          "bank": {
+            "description": "ROM bank to load the file into.",
+            "type": "integer",
+            "default": 0
+          },
+          "address": {
+            "description": "Address in the bank to load the file at: a number, or an expression such as \"0xc000\".",
+            "x-editor": "address",
+            "type": [
+              "string",
+              "integer"
+            ],
+            "default": "0"
+          }
+        }
+      }
+    },
+    "wifi": {
+      "description": "Enable the wifi card at $9fe0",
+      "x-category": "Hardware",
+      "type": "boolean",
+      "default": false
+    },
+    "rtc": {
+      "description": "What the RTC starts at: \"host\" (the host's local date and time, the default), \"stopped\" (stopped at 2000-01-01, as the chip is at power on) or a date and time, eg \"2026-01-01T12:00:00\". Setting the time from the X16 never changes the host's.",
+      "x-category": "Startup",
+      "examples": [
+        "host",
+        "stopped"
+      ],
+      "type": "string",
+      "default": "host"
+    },
+    "fxFixed": {
+      "description": "Make VERA FX behave like the official emulator where it differs from the hardware: steep 4bpp lines with the line helper draw properly, accumulating with the multiplier off adds the product, and polygon DATA0 reads with one-byte cycling always move the cache on a byte. Leave this off to see what a real X16 does.",
+      "x-category": "Hardware",
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "required": [
+    "debugMode"
+  ],
+  "x-categoryOrder": [
+    "Build",
+    "Debugging",
+    "SD Card",
+    "Startup",
+    "Display and Audio",
+    "Hardware",
+    "ROM and Symbols",
+    "Program",
+    "Debugger"
+  ]
+}

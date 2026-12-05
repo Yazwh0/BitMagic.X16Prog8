@@ -1,0 +1,12 @@
+{
+    // Type checks the settings page's script, which runs in the webview (scripts/build-webview.js bundles it).
+    "compilerOptions": {
+        "module": "ES2022",
+        "moduleResolution": "bundler",
+        "target": "ES2020",
+        "lib": ["ES2022", "DOM", "DOM.Iterable"],
+        "strict": true,
+        "noEmit": true
+    },
+    "files": ["src/projectEditor/projectEditor.webview.ts", "src/projectEditor/webview.d.ts"]
+}
