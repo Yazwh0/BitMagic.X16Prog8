@@ -187,16 +187,13 @@
                 "bitMagicX16Prog8.prog8Version": {
                     "type": "string",
                     "default": "",
-                    "markdownDescription": "The Prog8 version to build with: the version the debugger is tested with (12.3.5), the latest release, the latest including betas, or a particular release. For one that isn't listed, pick *Other* and type it in `#bitMagicX16Prog8.prog8VersionOther#`. The debugger supports 12.3.1 and later, including the 14.0 betas. It's downloaded from Prog8's GitHub releases as soon as you set it.\n\n[Choose from the list of releases](command:x16prog8.chooseVersion)\n\n`#bitMagicX16Prog8.compilerPath#` wins over this if it's set.",
+                    "markdownDescription": "The Prog8 version to build with: the version the debugger is tested with (12.3.5), the latest release, the latest including betas, or a particular release. For one that isn't listed, pick *Other* and type it in `#bitMagicX16Prog8.prog8VersionOther#`. The debugger supports 12.3.1 and later, including 14.0. It's downloaded from Prog8's GitHub releases as soon as you set it.\n\n[Choose from the list of releases](command:x16prog8.chooseVersion)\n\n`#bitMagicX16Prog8.compilerPath#` wins over this if it's set.",
                     "enum": [
                         "",
                         "latest",
                         "latest-beta",
-                        "14.0-BETA4",
+                        "14.0",
                         "12.3.5",
-                        "14.0-BETA3",
-                        "14.0-BETA2",
-                        "14.0-BETA1",
                         "12.3.4",
                         "12.3.3",
                         "12.3.2",
@@ -207,11 +204,8 @@
                         "Tested (12.3.5)",
                         "Latest release",
                         "Latest, including betas",
-                        "14.0-BETA4 (beta)",
+                        "14.0",
                         "12.3.5 (tested)",
-                        "14.0-BETA3 (beta)",
-                        "14.0-BETA2 (beta)",
-                        "14.0-BETA1 (beta)",
                         "12.3.4",
                         "12.3.3",
                         "12.3.2",
@@ -220,13 +214,10 @@
                     ],
                     "enumDescriptions": [
                         "The version the debugger is made and tested with, 12.3.5.",
-                        "The newest release, whatever it is when you build (12.3.5 when this extension was made).",
-                        "The newest release including betas (14.0-BETA4 when this extension was made).",
-                        "Prog8 14.0-BETA4, a beta, released 2026-11-22.",
+                        "The newest release, whatever it is when you build (14.0 when this extension was made).",
+                        "The newest release including betas (14.0 when this extension was made).",
+                        "Prog8 14.0, released 2026-12-05.",
                         "Prog8 12.3.5, released 2026-10-29.",
-                        "Prog8 14.0-BETA3, a beta, released 2026-10-27.",
-                        "Prog8 14.0-BETA2, a beta, released 2026-10-10.",
-                        "Prog8 14.0-BETA1, a beta, released 2026-09-14.",
                         "Prog8 12.3.4, released 2026-09-12.",
                         "Prog8 12.3.3, released 2026-09-07.",
                         "Prog8 12.3.2, released 2026-08-30.",
@@ -237,7 +228,7 @@
                 "bitMagicX16Prog8.prog8VersionOther": {
                     "type": "string",
                     "default": "",
-                    "markdownDescription": "The Prog8 version to build with when `#bitMagicX16Prog8.prog8Version#` is *Other*: any release, eg one newer than this extension (`14.1`, `14.0-BETA5`). Downloaded from Prog8's GitHub releases as soon as it's set."
+                    "markdownDescription": "The Prog8 version to build with when `#bitMagicX16Prog8.prog8Version#` is *Other*: any release, eg one newer than this extension (`14.1`, `14.1-BETA1`). Downloaded from Prog8's GitHub releases as soon as it's set."
                 },
                 "bitMagicX16Prog8.javaPath": {
                     "type": "string",
