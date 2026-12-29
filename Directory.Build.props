@@ -20,7 +20,7 @@
     <BitMagicRoot Condition="'$(BitMagicRoot)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'BitMagic'))</BitMagicRoot>
     <UseLocalBitMagic Condition="'$(UseLocalBitMagic)' == '' and Exists('$(BitMagicRoot)BitMagic.X16Debugger\BitMagic.X16Debugger\BitMagic.X16Debugger.csproj')">true</UseLocalBitMagic>
     <UseLocalBitMagic Condition="'$(UseLocalBitMagic)' == ''">false</UseLocalBitMagic>
-    <BitMagicPackageVersion Condition="'$(BitMagicPackageVersion)' == ''">0.1.92</BitMagicPackageVersion>
+    <BitMagicPackageVersion Condition="'$(BitMagicPackageVersion)' == ''">0.1.148</BitMagicPackageVersion>
 
     <!-- Where the ROM tests find rom.bin and the .sym files. -->
     <X16RomDirectory Condition="'$(X16RomDirectory)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'x16-rom', 'build', 'x16'))</X16RomDirectory>
