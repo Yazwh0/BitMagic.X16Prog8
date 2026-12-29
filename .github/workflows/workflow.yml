@@ -84,12 +84,13 @@ jobs:
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "Version $v"
 
+      # PowerShell, as the runner's Git Bash no longer has unzip
       - name: Get the ROM
-        shell: bash
+        shell: pwsh
         run: |
-          gh release download "$X16_EMULATOR_VERSION" -R X16Community/x16-emulator -p "x16emu_win64-$X16_EMULATOR_VERSION.zip" -D "$RUNNER_TEMP"
-          unzip -q "$RUNNER_TEMP/x16emu_win64-$X16_EMULATOR_VERSION.zip" -d "$RUNNER_TEMP/x16emu"
-          echo "X16_ROM_DIR=$RUNNER_TEMP/x16emu" >> "$GITHUB_ENV"
+          gh release download $env:X16_EMULATOR_VERSION -R X16Community/x16-emulator -p "x16emu_win64-$env:X16_EMULATOR_VERSION.zip" -D $env:RUNNER_TEMP
+          Expand-Archive "$env:RUNNER_TEMP/x16emu_win64-$env:X16_EMULATOR_VERSION.zip" -DestinationPath "$env:RUNNER_TEMP/x16emu"
+          "X16_ROM_DIR=$env:RUNNER_TEMP/x16emu" >> $env:GITHUB_ENV
         env:
           GH_TOKEN: ${{ github.token }}
 
