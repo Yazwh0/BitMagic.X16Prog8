@@ -157,4 +157,4 @@ The banked audio routines (`cx16.audio_init` and the rest) have no entries of th
 - [Debugging](/prog8/debugging): breakpoints, stepping, the call stack, variables and watches, and what Prog8 does that you'll notice.
 - [Settings](/prog8/settings): the project file, the `launch.json` settings, the extension's own, and the tools it uses.
 
-The debugger is made and tested with Prog8 12.3.5, which is what the extension downloads. Other versions may work, but the files it reads aren't a fixed format, so a newer Prog8 can change them.
+The debugger is made and tested with Prog8 14.0, which is what the extension downloads. Other versions may work, but the files it reads aren't a fixed format, so a newer Prog8 can change them.

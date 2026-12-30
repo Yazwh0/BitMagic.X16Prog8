@@ -120,6 +120,33 @@ public sealed class ValueTests
     }
 
     [TestMethod]
+    [DataRow("instances_noopt", "instances_inner")]
+    [DataRow("instances_opt", "instances_opt_inner")]
+    [DataRow("instances_high", "instances_high_inner")]
+    public void StructVariables(string build, string snapshot)
+    {
+        var program = Load(build);
+        var s = Snapshot(snapshot);
+        Assert.AreEqual("7", s.Show(program, "main.gNode.id"));
+        Assert.AreEqual("-1234", s.Show(program, "main.gNode.value"));
+        Assert.AreEqual("true", s.Show(program, "main.gNode.on"));
+        Assert.AreEqual("2.5", s.Show(program, "main.gNode.f"));
+        Assert.AreEqual("8", s.Show(program, "main.gNode.next.id"));
+        Assert.AreEqual("8", s.Show(program, "main.my_node.id"));
+        Assert.AreEqual("10", s.Show(program, "main.gNodes[1].id"));
+        Assert.AreEqual("9", s.Show(program, "main.start.local.id"));
+        Assert.AreEqual("{x=4, y=4}", s.Show(program, "main.gDot"));
+        // shapes.spot and go_now's own
+        Assert.AreEqual("11", s.Show(program, "shapes.spot.y"));
+        Assert.AreEqual("12", s.Show(program, "spot.y"));
+        Assert.AreEqual("13", s.Show(program, "deep.id"));
+        // and as before, through a pointer
+        Assert.AreEqual("2", s.Show(program, "main.gPtr.id"));
+        Assert.AreEqual("6", s.Show(program, "main.gEmpty.id"));
+        Assert.AreEqual("{a=5, b=6}", s.Show(program, "plain.both"));
+    }
+
+    [TestMethod]
     public void VariablesInHighRam()
     {
         var program = Load("calls_high");

@@ -100,6 +100,15 @@ public sealed class BuildFileTests
     }
 
     [TestMethod]
+    public void AScopeCanCloseAtTheStartOfTheLine()
+    {
+        // as 14.0's floats has them
+        var asm = new AsmFile(["floats\t.proc", "FADDT_NZ .proc", "        jmp  FADDT", ".pend", "\t.pend", "p8b_after\t.proc", "p8v_a\t.byte  ?", "\t.pend"]);
+        CollectionAssert.AreEqual(new[] { "floats", "floats.FADDT_NZ", "p8b_after" }, asm.Scopes.Select(s => s.Path).ToArray());
+        Assert.AreEqual("p8b_after.p8v_a", asm.Data.Single().FullName);
+    }
+
+    [TestMethod]
     public void ArgumentsSplitAtTopLevelCommas()
     {
         var (items, comment) = AsmFile.SplitArguments("<(a, b), ',' , $03 ; note; more");

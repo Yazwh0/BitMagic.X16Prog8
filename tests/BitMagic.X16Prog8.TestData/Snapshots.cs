@@ -33,7 +33,7 @@ internal static class Snapshots
 
         var image = new byte[0x10000];
         emulator.Memory.Slice(0, 0xa000).CopyTo(image);
-        emulator.RamBank.Slice(0, 0x2000).CopyTo(image.AsSpan(0xa000));
+        emulator.RamBank.Slice(emulator.Memory[0] * 0x2000, 0x2000).CopyTo(image.AsSpan(0xa000)); // the selected bank
         File.WriteAllBytes(pathWithoutExtension + ".bin", image);
         if (extraBank is int bank)
             File.WriteAllBytes($"{pathWithoutExtension}.bank{bank}", emulator.RamBank.Slice(bank * 0x2000, 0x2000).ToArray());

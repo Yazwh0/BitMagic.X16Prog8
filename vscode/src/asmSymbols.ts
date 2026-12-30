@@ -49,8 +49,13 @@ function unprefix(name: string): string {
     return name.replace(/^p8[a-z]_/, '');
 }
 
-/** A declaration's name and kind, or undefined if it isn't a memory-mapped variable, an extsub or a subroutine. */
-function declared(declaration: string): { name: string; kind: AsmSymbol['kind'] } | undefined {
+/** The names of a build's structs, without their blocks: Node for p8b_main.p8t_Node    .struct f0,f1. */
+function structNames(text: string): Set<string> {
+    return new Set([...text.matchAll(/^(\S+)[ \t]+\.struct\b/gm)].map(m => unprefix(m[1].slice(m[1].lastIndexOf('.') + 1))));
+}
+
+/** A declaration's name and kind, or undefined if it isn't one (a statement). */
+function declared(declaration: string, structs: Set<string>): { name: string; kind: AsmSymbol['kind'] } | undefined {
     if (declaration.startsWith('&')) {
         const m = /(\w+)\s*=/.exec(declaration);
         return m ? { name: m[1], kind: 'memory' } : undefined;
@@ -65,11 +70,15 @@ function declared(declaration: string): { name: string; kind: AsmSymbol['kind'] 
     if (constant)
         return { name: constant[1], kind: 'constant' };
     const variable = new RegExp(String.raw`^(?:@\w+\s+)*${typePattern}(?:\s+@\w+)*\s+([A-Za-z_]\w*)\s*(?:=|$)`).exec(declaration);
-    return variable ? { name: variable[1], kind: 'variable' } : undefined;
+    if (variable)
+        return { name: variable[1], kind: 'variable' };
+    // Node n, shapes.Dot[4] dots: only for a struct the build has, so return total isn't one
+    const instance = /^(?:@\w+\s+)*((?:\w+\.)*)([A-Za-z_]\w*)(?:\s*\[[^\]]*\])?(?:\s+@\w+)*\s+([A-Za-z_]\w*)\s*(?:=|$)/.exec(declaration);
+    return instance && structs.has(instance[2]) ? { name: instance[3], kind: 'variable' } : undefined;
 }
 
-/** A Prog8 type in a declaration: ubyte, uword[4], str, ^^Point, ^^ubyte[]. Only these, so return total isn't one. */
-const typePattern = String.raw`(?:\^\^\w+|ubyte|byte|uword|word|long|float|bool|str)(?:\s*\[[^\]]*\])?`;
+/** A Prog8 type in a declaration: ubyte, uword[4], str, ^^Point, ^^shapes.Dot, ^^ubyte[]. A struct itself isn't here: see declared. */
+const typePattern = String.raw`(?:\^\^[\w.]+|ubyte|byte|uword|word|long|float|bool|str)(?:\s*\[[^\]]*\])?`;
 
 /**
  * The variables dump's types, by name (prog8c -dumpvars, kept as the .p8vars): every variable, a subroutine's
@@ -128,6 +137,7 @@ export function splitComment(line: string): { code: string; comment?: string } {
 
 /** Every memory-mapped variable, extsub, subroutine, variable and constant in a Prog8 .asm, by name. */
 export function parseAsmSymbols(text: string): Map<string, AsmSymbol> {
+    const structs = structNames(text);
     const scope: string[] = [];
     const values = new Map<string, { address: number; bank?: number }>();
     const declarations = new Map<string, { kind: AsmSymbol['kind']; declaration: string; comment?: string; source: AsmSymbol['source'] }>();
@@ -138,7 +148,8 @@ export function parseAsmSymbols(text: string): Map<string, AsmSymbol> {
             scope.push(unprefix(proc[1]));
             continue;
         }
-        if (/^\s+\.pend\b/.test(line)) {
+        // not always indented: 14.0's floats has some at the start of the line
+        if (/^\s*\.pend\b/.test(line)) {
             scope.pop();
             continue;
         }
@@ -157,7 +168,7 @@ export function parseAsmSymbols(text: string): Map<string, AsmSymbol> {
         const source = /^\s*; source: (.*?):(\d+) {2,}(.*)$/.exec(line);
         if (source) {
             const { code, comment } = splitComment(source[3].trim());
-            const found = declared(code);
+            const found = declared(code, structs);
             if (found)
                 declarations.set([...scope, found.name].join('.'), {
                     kind: found.kind, declaration: code, comment, source: { file: source[1], line: parseInt(source[2], 10) },

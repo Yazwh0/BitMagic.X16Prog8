@@ -9,6 +9,6 @@ Source-level debugging in VS Code for [Prog8](https://github.com/irmen/prog8) pr
 - `tests/`: unit tests, DAP tests against a headless X16D (`./daptests.sh`), and the tool that compiles the test programs and takes memory snapshots on the emulator before they run.
 - `docs/`: pages for the BitMagic documentation site.
 
-Building the tests needs Java 17+, 64tass and Prog8 12.3.5 (downloaded the first time if `PROG8C` isn't set), and for the snapshots an X16 ROM (`X16_ROM_DIR`, or `../x16-rom/build/x16`).
+Building the tests needs Java 17+, 64tass and Prog8 14.0 (downloaded the first time if `PROG8C` isn't set), and for the snapshots an X16 ROM (`X16_ROM_DIR`, or `../x16-rom/build/x16`).
 
 See `plan.md` for how it works and what's left.

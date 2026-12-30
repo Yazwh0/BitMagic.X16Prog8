@@ -3,7 +3,8 @@
 // The ROM folder can also come from X16_ROM_DIR. Without a ROM the snapshots are skipped.
 // Needs Java 17+ and 64tass (JAVA_HOME/TASS64, the PATH, or the usual places) and the pinned Prog8
 // (PROG8C, or downloaded once into %LOCALAPPDATA%\BitMagic\Prog8).
-// Only what's missing or older than its inputs is made; out/.generated is written once everything is.
+// Only what's missing or older than its inputs is made, or everything if the pinned Prog8 has changed;
+// out/.generated is written once everything is.
 using BitMagic.X16Prog8;
 using BitMagic.X16Prog8.Build;
 using BitMagic.X16Prog8.TestData;
@@ -22,13 +23,20 @@ try
     Directory.CreateDirectory(output);
     Directory.CreateDirectory(snapshots);
 
+    // made with another Prog8: start again
+    var generated = Path.Combine(output, ".generated");
+    var madeWith = $"Prog8 {ToolLocator.Prog8Version}";
+    var stale = File.Exists(generated) && File.ReadAllText(generated).Trim() != madeWith;
+    if (stale)
+        Console.WriteLine($"The test programs were made with {File.ReadAllText(generated).Trim()}, so making them again with {madeWith}");
+
     // ---- compile
     Prog8Tools? tools = null;
     foreach (var build in TestPrograms.Builds)
     {
         var source = Path.Combine(folder, build.Source);
         var files = new Prog8BuildFiles(Path.Combine(output, build.Name), Path.GetFileNameWithoutExtension(build.Source));
-        if (UpToDate([files.Prg, files.Vars, files.LineListing], [source]))
+        if (!stale && UpToDate([files.Prg, files.Vars, files.LineListing], [source]))
             continue;
 
         tools ??= Tools.Find();
@@ -40,6 +48,8 @@ try
 
     // ---- the library sources, for the tests that step into it
     var library = Path.Combine(output, "lib");
+    if (stale && Directory.Exists(library))
+        Directory.Delete(library, recursive: true);
     if (!Directory.Exists(library) || Directory.GetDirectories(library, "prog8lib*").Length == 0)
     {
         tools ??= Tools.Find();
@@ -59,7 +69,7 @@ try
         var build = TestPrograms.Builds.First(b => b.Name == spec.Program);
         var files = new Prog8BuildFiles(Path.Combine(output, build.Name), Path.GetFileNameWithoutExtension(build.Source));
         var path = Path.Combine(snapshots, spec.Name);
-        if (UpToDate([path + ".bin", path + ".regs"], [files.Prg, files.LineListing]))
+        if (!stale && UpToDate([path + ".bin", path + ".regs"], [files.Prg, files.LineListing]))
             continue;
 
         var program = Prog8Program.Load(files.Prg);
@@ -76,7 +86,7 @@ try
         Snapshots.Take(rom, File.ReadAllBytes(files.Prg), entry, ranges[0].Start, spec.Hit, path, program.VarsHighBank);
     }
 
-    File.WriteAllText(Path.Combine(output, ".generated"), $"Prog8 {ToolLocator.Prog8Version}\n");
+    File.WriteAllText(generated, madeWith + "\n");
     return 0;
 }
 catch (Exception e) when (e is ToolException or BuildException)

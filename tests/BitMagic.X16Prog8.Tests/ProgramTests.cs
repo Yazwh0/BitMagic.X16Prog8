@@ -120,6 +120,24 @@ public sealed class ProgramTests
     }
 
     [TestMethod]
+    [DataRow("instances_noopt")]
+    [DataRow("instances_opt")]
+    [DataRow("instances_high")]
+    public void StructVariablesAreInTheirScopes(string build)
+    {
+        var program = Load(build);
+        CollectionAssert.AreEquivalent(
+            new[] { "main.gNode", "main.my_node", "main.gDot", "main.start.local", "shapes.spot", "shapes.go_now.spot", "shapes.go_now.inner.deep", "plain.both", "plain.go.mine" },
+            program.Variables.Where(v => v.Type.Kind == TypeKind.Struct).Select(v => v.QualifiedName).ToArray());
+
+        Assert.AreEqual("main.Node", program.Variable("shapes.go_now.inner.deep")!.Type.DisplayName);
+        Assert.AreEqual("shapes.Dot", program.Variable("main.gDot")!.Type.DisplayName);
+        Assert.AreEqual(11, program.Variable("main.gNode")!.Type.Size);
+        Assert.IsFalse(program.Variable("main.gNode")!.IsLibrary);
+        Assert.AreEqual("main.Node[3]", program.Variable("main.gNodes")!.Type.DisplayName);
+    }
+
+    [TestMethod]
     public void VariablesHaveTheirTypes()
     {
         string TypeOf(string name) => Types.Variable(name)!.Type.DisplayName;

@@ -14,8 +14,8 @@ public sealed record ProgramOptions(IReadOnlyList<string>? SourceFolders = null,
 /// <summary>
 /// Everything the debugger knows about a compiled Prog8 program, put together from the build's files:
 /// the line table (source comments in the .asm, addresses from the listing), subroutines (the .asm's
-/// scopes), variables (the vars dump, with addresses from the label file and sizes from the .asm),
-/// constants and structs.
+/// scopes), variables (the vars dump, with addresses from the label file and sizes from the .asm;
+/// struct variables, which aren't in the dump, from the .asm), constants and structs.
 /// </summary>
 public sealed partial class Prog8Program
 {
@@ -86,6 +86,7 @@ public sealed partial class Prog8Program
         // ---- structs, then variables and constants
         Structs = ReadStructs(asm);
         var variables = ReadVariables(asm, labels, vars);
+        variables.AddRange(ReadStructInstances(asm, labels, variables));
         variables.AddRange(ReadConstants(asm, variables));
         Variables = variables;
         _variablesByName = new Dictionary<string, VariableInfo>(StringComparer.Ordinal);
@@ -110,7 +111,7 @@ public sealed partial class Prog8Program
 
     // ---- names
 
-    [GeneratedRegex(@"^p8[bsvct]_")]
+    [GeneratedRegex(@"^p8[bsvcti]_")]
     private static partial Regex PrefixPattern();
 
     /// <summary>An assembler name as Prog8 writes it: <c>p8b_main.p8s_start.p8v_x</c> is <c>main.start.x</c>.</summary>
@@ -536,10 +537,55 @@ public sealed partial class Prog8Program
 
             var isZeroPage = v.Section == DumpSection.ZeroPage;
             var a = address.Value;
-            if (VarsHighBank is int bank && !isZeroPage && v.Section == DumpSection.Static && a is >= 0xa000 and < 0xc000)
-                a = MemoryAddress.Banked(bank, a);
+            if (v.Section == DumpSection.Static)
+                a = InVarsHighBank(a);
 
             result.Add(new VariableInfo(name, scope, v.AsmName, type, a, null, isLibrary, isZeroPage, encoding));
+        }
+        return result;
+    }
+
+    /// <summary>A variable's address, in the <c>-varshigh</c> bank if that's where it is.</summary>
+    private int InVarsHighBank(int address) =>
+        VarsHighBank is int bank && address is >= 0xa000 and < 0xc000 ? MemoryAddress.Banked(bank, address) : address;
+
+    /// <summary>What Prog8 calls an instance that only a pointer was set to (<c>^^Node p = ^^Node : [1, 2]</c>), after its block: the struct, two hashes and where it is.</summary>
+    [GeneratedRegex(@"^\w+_[0-9a-f]+_[0-9a-f]+_\d+_\d+$")]
+    private static partial Regex UnnamedInstancePattern();
+
+    /// <summary>
+    /// Struct variables (<c>Node n</c>, new in Prog8 14). They aren't in the vars dump, and the .asm has them all
+    /// in one place, named after their scope: <c>p8b_main_p8s_start_p8i_n</c> is <c>main.start.n</c>. Without
+    /// Prog8's prefixes (<c>%option no_symbol_prefixing</c>) that's <c>lib_go_n</c>, so the scope is the longest
+    /// one it can be.
+    /// </summary>
+    private List<VariableInfo> ReadStructInstances(AsmFile asm, LabelFile labels, List<VariableInfo> variables)
+    {
+        var known = variables.Select(v => v.QualifiedName).ToHashSet(StringComparer.Ordinal);
+        var scopes = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var s in asm.Scopes)
+            scopes.TryAdd(s.Path.Replace('.', '_'), s.Path);
+
+        var result = new List<VariableInfo>();
+        foreach (var instance in asm.StructInstances)
+        {
+            string? scope = null;
+            var end = instance.Name.Length;
+            while (scope is null && end > 0 && (end = instance.Name.LastIndexOf('_', end - 1)) > 0)
+                scopes.TryGetValue(instance.Name[..end], out scope);
+            if (scope is null)
+                continue;
+
+            var last = instance.Name[(end + 1)..];
+            var isPrefixed = scope.StartsWith("p8b_", StringComparison.Ordinal);
+            if (isPrefixed ? !last.StartsWith("p8i_", StringComparison.Ordinal) : UnnamedInstancePattern().IsMatch(last))
+                continue;
+            if (!Structs.TryGetValue(instance.Struct, out var type) || labels.AddressOf(instance.FullName) is not int address)
+                continue;
+
+            var variable = new VariableInfo(Prog8Name(last), Prog8Name(scope), instance.FullName, type, InVarsHighBank(address), null, !isPrefixed, false);
+            if (known.Add(variable.QualifiedName))
+                result.Add(variable);
         }
         return result;
     }

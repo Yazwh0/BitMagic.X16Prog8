@@ -187,7 +187,7 @@
                 "bitMagicX16Prog8.prog8Version": {
                     "type": "string",
                     "default": "",
-                    "markdownDescription": "The Prog8 version to build with: the version the debugger is tested with (12.3.5), the latest release, the latest including betas, or a particular release. For one that isn't listed, pick *Other* and type it in `#bitMagicX16Prog8.prog8VersionOther#`. The debugger supports 12.3.1 and later, including 14.0. It's downloaded from Prog8's GitHub releases as soon as you set it.\n\n[Choose from the list of releases](command:x16prog8.chooseVersion)\n\n`#bitMagicX16Prog8.compilerPath#` wins over this if it's set.",
+                    "markdownDescription": "The Prog8 version to build with: the version the debugger is tested with (14.0), the latest release, the latest including betas, or a particular release. For one that isn't listed, pick *Other* and type it in `#bitMagicX16Prog8.prog8VersionOther#`. The debugger supports 12.3.1 and later. It's downloaded from Prog8's GitHub releases as soon as you set it.\n\n[Choose from the list of releases](command:x16prog8.chooseVersion)\n\n`#bitMagicX16Prog8.compilerPath#` wins over this if it's set.",
                     "enum": [
                         "",
                         "latest",
@@ -201,11 +201,11 @@
                         "other"
                     ],
                     "enumItemLabels": [
-                        "Tested (12.3.5)",
+                        "Tested (14.0)",
                         "Latest release",
                         "Latest, including betas",
-                        "14.0",
-                        "12.3.5 (tested)",
+                        "14.0 (tested)",
+                        "12.3.5",
                         "12.3.4",
                         "12.3.3",
                         "12.3.2",
@@ -213,7 +213,7 @@
                         "Other (type it in below)"
                     ],
                     "enumDescriptions": [
-                        "The version the debugger is made and tested with, 12.3.5.",
+                        "The version the debugger is made and tested with, 14.0.",
                         "The newest release, whatever it is when you build (14.0 when this extension was made).",
                         "The newest release including betas (14.0 when this extension was made).",
                         "Prog8 14.0, released 2026-12-05.",

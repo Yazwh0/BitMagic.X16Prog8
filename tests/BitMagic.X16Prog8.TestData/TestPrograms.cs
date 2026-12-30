@@ -21,6 +21,9 @@ internal static class TestPrograms
         new("flow_noopt", "flow.p8", "-noopt"),
         new("flow_opt", "flow.p8", ""),
         new("structs_noopt", "structs.p8", "-noopt"),
+        new("instances_noopt", "instances.p8", "-noopt"),
+        new("instances_opt", "instances.p8", ""),
+        new("instances_high", "instances.p8", "-noopt -varshigh 1"),
         new("brk_noopt", "brk.p8", "-noopt"),
     ];
 
@@ -31,5 +34,8 @@ internal static class TestPrograms
         new("calls_high_inner", "calls_high", "uword i = x as uword + 100", 1),
         new("flow_loop3", "flow_noopt", "sum = sum + i", 4),
         new("structs_end", "structs_noopt", "txt.print_ub(gPoint.colour)", 1),
+        new("instances_inner", "instances_noopt", "txt.print_ub(deep.id)", 1),
+        new("instances_opt_inner", "instances_opt", "txt.print_ub(deep.id)", 1),
+        new("instances_high_inner", "instances_high", "txt.print_ub(deep.id)", 1),
     ];
 }
