@@ -83,7 +83,7 @@ public sealed class ExtensionTests
     private static ToolPaths Tools()
     {
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var jar = Environment.GetEnvironmentVariable("PROG8C") ?? Path.Combine(local, "BitMagic", "Prog8", "12.3.5", "prog8c-12.3.5-all.jar");
+        var jar = Environment.GetEnvironmentVariable("PROG8C") ?? Path.Combine(local, "BitMagic", "Prog8", "14.0", "prog8c-14.0-all.jar");
         var tass = Environment.GetEnvironmentVariable("TASS64") ?? OnPath("64tass.exe") ?? Path.Combine(local, "Programs", "64tass", "64tass.exe");
         var javaHome = Environment.GetEnvironmentVariable("JAVA_HOME");
         var java = javaHome is not null ? Path.Combine(javaHome, "bin", "java.exe") : OnPath("java.exe")

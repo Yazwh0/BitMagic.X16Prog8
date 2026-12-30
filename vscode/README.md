@@ -16,7 +16,7 @@ Debug [Prog8](https://github.com/irmen/prog8) programs for the Commander X16 in 
 
 ## Getting started
 
-You need Java 17 or later and the [64tass](https://sourceforge.net/projects/tass64/) assembler (1.58 or later), as Prog8 itself does. The extension finds them on the PATH (and Java in the usual install folders), or set `bitMagicX16Prog8.javaPath` and `bitMagicX16Prog8.tass64Path`. When a folder with `.p8` files opens, it tells you straight away if anything is missing or too old. If the Prog8 compiler isn't there, it offers to download Prog8 12.3.5; it never downloads Java or 64tass.
+You need Java 17 or later and the [64tass](https://sourceforge.net/projects/tass64/) assembler (1.58 or later), as Prog8 itself does. The extension finds them on the PATH (and Java in the usual install folders), or set `bitMagicX16Prog8.javaPath` and `bitMagicX16Prog8.tass64Path`. When a folder with `.p8` files opens, it tells you straight away if anything is missing or too old. If the Prog8 compiler isn't there, it offers to download Prog8 14.0; it never downloads Java or 64tass.
 
 Open a folder with a `.p8` file and press F5, or use **Debug Prog8 File on the X16** from the editor's run button. Or run **X16 Prog8: Create X16 Prog8 Project** for a program to try it on; with no folder open, the Explorer has a button for it too.
 
@@ -95,7 +95,7 @@ With the [X16 Reference](https://marketplace.visualstudio.com/items?itemName=yaz
 | Setting | |
 |---|---|
 | `bitMagicX16Prog8.compilerPath` | A `prog8c-*-all.jar`, the folder it's in, or a `prog8c` launcher. If empty: `PROG8C`, a downloaded copy, `prog8c` on the PATH, or else the extension offers to download it. |
-| `bitMagicX16Prog8.prog8Version` | A dropdown of the Prog8 to build with, downloaded as soon as it's set: the tested 12.3.5, the latest release, the latest including betas, or a particular release. The debugger supports 12.3.1 and later, including 14.0. `compilerPath` wins if set. |
+| `bitMagicX16Prog8.prog8Version` | A dropdown of the Prog8 to build with, downloaded as soon as it's set: the tested 14.0, the latest release, the latest including betas, or a particular release. The debugger supports 12.3.1 and later. `compilerPath` wins if set. |
 | `bitMagicX16Prog8.prog8VersionOther` | The version to use when `prog8Version` is *Other*, typed in: eg a release newer than the extension. |
 | `bitMagicX16Prog8.javaPath` | Java (or a JDK folder). If empty: `JAVA_HOME`, the PATH, then the usual install folders. |
 | `bitMagicX16Prog8.tass64Path` | 64tass (or its folder). If empty: `TASS64`, then the PATH. |

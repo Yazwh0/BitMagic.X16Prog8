@@ -5,16 +5,16 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 /** The Prog8 release the extension downloads when there isn't one (and that the debugger is tested with). */
-export const prog8Version = '12.3.5';
+export const prog8Version = '14.0';
 export const jarName = `prog8c-${prog8Version}-all.jar`;
 /** Prog8 needs Java 17 or later. */
 export const minimumJava = 17;
 /**
- * The oldest Prog8 the debugger supports: 12.3.x and 14 are. Older ones write the files it reads
+ * The oldest Prog8 the debugger supports. Older ones write the files it reads
  * differently, or (12.3.0 on Windows) fail on the library's own paths.
  */
 export const minimumSupported = [12, 3, 1];
-export const supportedText = '12.3.1 and later, including 14.0';
+export const supportedText = '12.3.1 and later';
 
 /** The numbers at the start of a version: 14.0-BETA4 is [14, 0], 12.3 is [12, 3]. */
 export function versionNumbers(version: string): number[] {

@@ -92,6 +92,8 @@ Setup: Temurin JDK 21 (winget), 64tass V1.60.3243+ built from the official SVN t
 
 Version: **pin 12.3.5** (the stable release; 14.0 is a beta). Revisit when 14.0 is final.
 
+Update 2026-12-30: 14.0 is final (5 Dec 2026) and is now the pinned version; 12.3.1 and later still work. Its new struct variables (`Node n`) aren't in `-dumpvars`: they're all in `prog8_struct_instances_bss` (or `prog8_struct_instances`, with initial values) at the end of the `.asm`, named after their scope (`p8b_main_p8s_start_p8i_n`), so they're read from there.
+
 What the compiler gives, and where:
 
 - **Line table: `; source: <file>:<line>   <text>` comments in the `.asm`**, on by default, one before the code of every statement. Library code has them too, as `library:/prog8lib/cx16/syslib.p8:2027`; `-libdump <dir>` writes those files out, so the debugger can show library source. A line's code is the instructions from its comment to the next comment.

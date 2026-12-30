@@ -4,7 +4,7 @@ namespace BitMagic.X16Prog8.Build;
 public static class ToolLocator
 {
     /// <summary>The Prog8 release the debugger is made and tested with.</summary>
-    public const string Prog8Version = "12.3.5";
+    public const string Prog8Version = "14.0";
 
     public static string JarName(string version = Prog8Version) => $"prog8c-{version}-all.jar";
 
