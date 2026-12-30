@@ -30,6 +30,19 @@ public sealed record AsmData(string Scope, string Name, int Size, int Count, str
 public sealed record AsmStruct(string Name, IReadOnlyList<(string Field, string Directive)> Fields, int AsmLine);
 
 /// <summary>
+/// A struct instance, which Prog8 14 lays down together at the end, away from the block or subroutine it's
+/// declared in: <c>p8b_main_p8s_start_p8i_n  .fill 5  ; struct p8b_main.p8t_Node</c>, or a <c>.dstruct</c> if
+/// it has initial values.
+/// </summary>
+/// <param name="Block"><c>prog8_struct_instances_bss</c>, or <c>prog8_struct_instances</c> with initial values</param>
+/// <param name="Name">the scopes and the variable's name joined with <c>_</c>; one that a pointer was set to has a made up name</param>
+/// <param name="Struct">eg <c>p8b_main.p8t_Node</c></param>
+public sealed record AsmStructInstance(string Block, string Name, string Struct, int AsmLine)
+{
+    public string FullName => $"{Block}.{Name}";
+}
+
+/// <summary>
 /// Reads what a debugger needs from the 64tass assembly Prog8 writes: the source comments, the scope
 /// of every line (<c>.proc</c>/<c>.block</c>), which lines are moved into a section (variables), the
 /// equates, data labels with their sizes, struct definitions and the RAM bank for <c>-varshigh</c>.
@@ -42,6 +55,7 @@ public sealed partial class AsmFile
     public IReadOnlyList<AsmEquate> Equates { get; }
     public IReadOnlyList<AsmData> Data { get; }
     public IReadOnlyList<AsmStruct> Structs { get; }
+    public IReadOnlyList<AsmStructInstance> StructInstances { get; }
     /// <summary>The bank the variables are in with <c>-varshigh</c>, or null.</summary>
     public int? VarsHighBank { get; }
 
@@ -54,7 +68,8 @@ public sealed partial class AsmFile
     [GeneratedRegex(@"^(?<label>[A-Za-z_][\w.]*)\s+\.(?<kind>proc|block)\b")]
     private static partial Regex ScopeOpenPattern();
 
-    [GeneratedRegex(@"^\s+\.(?<kind>pend|bend|endproc|endblock)\b")]
+    // not always indented: 14.0's floats has some at the start of the line
+    [GeneratedRegex(@"^\s*\.(?<kind>pend|bend|endproc|endblock)\b")]
     private static partial Regex ScopeClosePattern();
 
     [GeneratedRegex(@"^\s+\.section\s+(?<name>\w+)")]
@@ -75,6 +90,9 @@ public sealed partial class AsmFile
     [GeneratedRegex(@"^(?<name>[A-Za-z_][\w.]*)\s+\.struct\b")]
     private static partial Regex StructPattern();
 
+    [GeneratedRegex(@"^(?<name>[A-Za-z_]\w*)\s+\.(?:dstruct\s+(?<struct>[\w.]+)|fill\s+\d+\s*;\s*struct\s+(?<struct>[\w.]+))")]
+    private static partial Regex StructInstancePattern();
+
     public AsmFile(IReadOnlyList<string> lines)
     {
         Lines = lines;
@@ -85,6 +103,7 @@ public sealed partial class AsmFile
         var scopes = new List<AsmScope>();
         var equates = new List<AsmEquate>();
         var structs = new List<AsmStruct>();
+        var instances = new List<AsmStructInstance>();
         var open = new Stack<(string Label, int Line, bool IsProc)>();
         var sections = new Stack<string>();
 
@@ -139,6 +158,12 @@ public sealed partial class AsmFile
                 continue;
             }
 
+            if (scope is ("prog8_struct_instances" or "prog8_struct_instances_bss") && StructInstancePattern().Match(line) is { Success: true } si)
+            {
+                instances.Add(new AsmStructInstance(scope, si.Groups["name"].Value, si.Groups["struct"].Value, i + 1));
+                continue;
+            }
+
             if (!line.TrimStart().StartsWith(';') && EquatePattern().Match(line) is { Success: true } eq && !line.TrimStart().StartsWith('.'))
             {
                 var comment = eq.Groups["comment"].Success ? eq.Groups["comment"].Value.Trim() : null;
@@ -150,6 +175,7 @@ public sealed partial class AsmFile
         Scopes = scopes.OrderBy(s => s.StartLine).ToList();
         Equates = equates;
         Structs = structs;
+        StructInstances = instances;
         Data = ReadData();
 
         // every program has the equate (startup selects that bank); with -varshigh the variables are also

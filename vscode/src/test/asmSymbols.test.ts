@@ -154,6 +154,49 @@ test('variables, a block\'s and a subroutine\'s, with their type in the declarat
     assert.equal(symbols.get('main.square.result')?.declaration, 'uword result = n as uword * n');
 });
 
+test('struct variables and arrays of them, but not statements that look like one', () => {
+    const symbols = parseAsmSymbols([
+        'p8b_main\t.proc',
+        '\t; source: main.p8:11   Node n             ; the first',
+        '\t; source: main.p8:12   Node[3] nodes',
+        '\t; source: main.p8:13   shapes.Dot dot = [3, 4]',
+        '\t; source: main.p8:14   ^^shapes.Dot ptr',
+        '\t; source: main.p8:15   ubyte total',
+        '\t; source: main.p8:4   struct Node {',
+        '\t; source: main.p8:16   sub start() {',
+        'p8s_start\t.proc',
+        '\t; source: main.p8:17   Node @shared local',
+        '\t; source: main.p8:18   n.id = 7',
+        '\t; source: main.p8:19   return total',
+        '\t.pend',
+        '\t.pend',
+        'p8b_main.p8t_Node    .struct f0,f1',
+        'p8v_id  .byte  \\f0',
+        'p8v_value  .word  \\f1',
+        '\t.endstruct',
+        'p8b_shapes.p8t_Dot    .struct f0,f1',
+        '\t.endstruct',
+    ].join('\r\n'));
+    assert.deepEqual([...symbols.keys()].sort(), ['main.dot', 'main.n', 'main.nodes', 'main.ptr', 'main.start', 'main.start.local', 'main.total']);
+    assert.deepEqual(symbols.get('main.n'), {
+        name: 'main.n', kind: 'variable', declaration: 'Node n', comment: 'the first', source: { file: 'main.p8', line: 11 },
+    });
+    assert.equal(symbols.get('main.nodes')?.declaration, 'Node[3] nodes');
+});
+
+test('a .pend at the start of the line closes its scope, as 14.0\'s floats has them', () => {
+    const symbols = parseAsmSymbols([
+        'floats\t.proc',
+        'FADDT_NZ .proc',
+        '.pend',
+        '\t.pend',
+        'p8b_after\t.proc',
+        '\t; source: main.p8:5   ubyte a',
+        '\t.pend',
+    ].join('\n'));
+    assert.deepEqual([...symbols.keys()], ['after.a']);
+});
+
 test('a constant made from others has its sum', () => {
     const symbols = parseAsmSymbols(variables);
     assert.equal(symbols.get('main.startXpos')?.value, 17);

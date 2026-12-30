@@ -272,6 +272,27 @@ public sealed class DebuggingTests
     }
 
     [TestMethod]
+    public void StructVariablesShowAndChange()
+    {
+        using var dap = DapClient.Start();
+        dap.Launch("instances_noopt", breakpoints: [LineOf("instances.p8", "txt.print_ub(local.id)")]);
+        dap.WaitForStop();
+        AssertAt(dap, "main.start", "instances.p8", "txt.print_ub(local.id)");
+
+        var local = dap.ScopeVariables("Locals")["local"];
+        Assert.AreEqual("main.Node", local.Type);
+        Assert.AreEqual("9", dap.Variables(local.VariablesReference).Single(v => v.Name == "id").Value);
+
+        var node = dap.ScopeVariables("Block main")["gNode"];
+        var fields = dap.Variables(node.VariablesReference).ToDictionary(v => v.Name);
+        Assert.AreEqual("-1234", fields["value"].Value);
+        Assert.AreEqual("main.gNode.value", fields["value"].EvaluateName);
+        Assert.AreEqual("50", dap.SetVariable(node.VariablesReference, "value", "50").Value);
+        Assert.AreEqual("50", dap.Evaluate("gNode.value"));
+        Assert.AreEqual("8", dap.Evaluate("gNode.next.id"));
+    }
+
+    [TestMethod]
     public void BreakpointsMoveToCodeAndOtherFilesAreRefused()
     {
         using var dap = DapClient.Start();
